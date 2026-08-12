@@ -106,6 +106,8 @@ function(vkgc_attach_common_sources TARGET_NAME)
             ${COMMON_DIR}/vulkan/helpers/buffers.cxx
             ${COMMON_DIR}/vulkan/helpers/images.cxx
             ${COMMON_DIR}/vulkan/helpers/memory_binding.cxx
+            ${COMMON_DIR}/vulkan/helpers/formats.cxx
+            ${COMMON_DIR}/vulkan/helpers/pipeline_cache.cxx
 
             # vulkan/rendering
             ${COMMON_DIR}/vulkan/rendering/shader_stages.cxx
@@ -150,6 +152,9 @@ function(vkgc_attach_common_sources TARGET_NAME)
 
                     # vulkan/helpers
                     ${COMMON_DIR}/vulkan/helpers/resource_helpers.cxxm
+
+                    # vulkan/rendering
+                    ${COMMON_DIR}/vulkan/rendering/shader_stages.cxxm
 
                     # vulkan/synchronization
                     ${COMMON_DIR}/vulkan/synchronization/synchronization.cxxm

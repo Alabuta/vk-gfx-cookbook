@@ -386,27 +386,16 @@ static bool run_app(
         return false;
     }
 
-    VkFormat depth_attachment_format{VK_FORMAT_UNDEFINED};
-    for (auto preferred_depth_format : {VK_FORMAT_D32_SFLOAT_S8_UINT, VK_FORMAT_D24_UNORM_S8_UINT}) // from renderer
-    {
-        VkFormatProperties2 fmt_properties{
-            .sType{VK_STRUCTURE_TYPE_FORMAT_PROPERTIES_2},
-            .pNext{nullptr},
-            .formatProperties{}
-        };
+    std::array constexpr preferred_depth_formats{
+        VK_FORMAT_D32_SFLOAT,
+        VK_FORMAT_D32_SFLOAT_S8_UINT,
+        VK_FORMAT_D24_UNORM_S8_UINT
+    };
 
-        vkGetPhysicalDeviceFormatProperties2(
-            vk_context.device().physical_device(),
-            preferred_depth_format,
-            &fmt_properties);
-
-        auto const optimal_tiling_features = fmt_properties.formatProperties.optimalTilingFeatures;
-        if ((optimal_tiling_features & VK_FORMAT_FEATURE_DEPTH_STENCIL_ATTACHMENT_BIT) != 0)
-        {
-            depth_attachment_format = preferred_depth_format;
-            break;
-        }
-    }
+    auto const depth_attachment_format = vkgc::first_format_with_features(
+        vk_context.device().physical_device(),
+        preferred_depth_formats,
+        VK_FORMAT_FEATURE_DEPTH_STENCIL_ATTACHMENT_BIT); // from renderer
 
     if (!VKGC_ENSUREF(depth_attachment_format != VK_FORMAT_UNDEFINED, "failed to find supported depth format"))
     {
@@ -1031,21 +1020,10 @@ static bool run_app(
 
     std::filesystem::path const pipeline_cache_path{std::filesystem::path{vkgc::kCacheDir} / "chapter03_gltf.pipeline"};
 
-    vkgc::vk_pipeline_cache_handle pipeline_cache;
-    if (auto const cache_data = vkgc::load_binary_file<std::byte>(pipeline_cache_path); !cache_data.empty())
-    {
-        pipeline_cache = vk_object_registry.create_pipeline_cache_from_data(cache_data, "gltf pipeline cache");
-    }
-
-    if (pipeline_cache.is_valid())
-    {
-        std::println("[Vulkan] : loaded pipeline cache from [{}]", pipeline_cache_path.string());
-    }
-    else
-    {
-        std::println("[Vulkan] : no pipeline cache found at [{}], creating a new one", pipeline_cache_path.string());
-        pipeline_cache = vk_object_registry.create_pipeline_cache_empty("gltf pipeline cache");
-    }
+    auto const pipeline_cache = vkgc::load_pipeline_cache(
+        vk_object_registry,
+        pipeline_cache_path,
+        "gltf pipeline cache");
 
     VKGC_VERIFY(pipeline_cache.is_valid());
 
@@ -1512,19 +1490,7 @@ static bool run_app(
         // End frame update
     });
 
-    if (pipeline_cache.is_valid())
-    {
-        if (auto const cache_data = vk_object_registry.pipeline_cache_data(pipeline_cache); !cache_data.empty())
-        {
-            if (!vkgc::save_binary_file(pipeline_cache_path, cache_data))
-            {
-                std::println(
-                    stderr,
-                    "[Vulkan] : Warning : failed to persist pipeline cache [{}]",
-                    pipeline_cache_path.string());
-            }
-        }
-    }
+    vkgc::save_pipeline_cache(vk_object_registry, pipeline_cache, pipeline_cache_path);
 
     return true;
 }

@@ -2,6 +2,7 @@ module;
 
 #include <cstddef>
 #include <cstdint>
+#include <filesystem>
 #include <limits>
 #include <span>
 #include <vector>
@@ -29,6 +30,16 @@ export namespace vkgc
         vulkan_object_registry& vk_object_registry,
         std::span<VkImage const> images,
         VkFormat format);
+
+    // First candidate whose optimal-tiling format features cover all of `required_features`, or
+    // VK_FORMAT_UNDEFINED when none qualifies. Candidates are probed in order, so a caller states
+    // its preference by ordering them — the choice of formats and of the feature to require stays
+    // with the caller; only the property query lives here.
+    [[nodiscard]]
+    VkFormat first_format_with_features(
+        VkPhysicalDevice physical_device,
+        std::span<VkFormat const> candidates,
+        VkFormatFeatureFlags required_features);
 
     // Creates a dedicated device-local depth attachment of the given format and extent. The
     // matching view comes along as the image's default view; reach it through
@@ -107,6 +118,22 @@ export namespace vkgc
         vk_buffer_handle buffer,
         std::span<std::byte const> bytes,
         bool flush_memory_after_upload);
+
+    // Pipeline cache seeded from `path` when that file exists and the driver accepts its contents,
+    // otherwise an empty one. Logs which of the two happened. Returns an invalid handle only if
+    // even the empty cache could not be created.
+    [[nodiscard]]
+    vk_pipeline_cache_handle load_pipeline_cache(
+        vulkan_object_registry& vk_object_registry,
+        std::filesystem::path const& path,
+        char const* debug_name = "");
+
+    // Serializes `cache` to `path`. No-ops for an invalid handle or an empty blob. Persisting a
+    // cache is never fatal — the return value says whether it landed, and ignoring it is fine.
+    bool save_pipeline_cache(
+        vulkan_object_registry const& vk_object_registry,
+        vk_pipeline_cache_handle cache,
+        std::filesystem::path const& path);
 
     [[nodiscard]]
     VkMemoryPropertyFlags get_allocation_memory_properties(
