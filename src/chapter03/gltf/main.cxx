@@ -242,21 +242,28 @@ namespace
         return result;
     }
 
-    struct loaded_rgba8_image
+    // A decoded image that already sits in transfer-source memory: `staging_buffer` holds the
+    // RGBA8 pixels, sized to `extent` and ready for a buffer-to-image copy. The caller owns the
+    // buffer and destroys it once the copy reading it has retired.
+    struct staged_rgba8_image
     {
-        std::uint32_t width{0};
-        std::uint32_t height{0};
-        std::vector<std::byte> pixels;
+        vkgc::vk_buffer_handle staging_buffer;
+        VkExtent3D extent{};
         bool valid{false};
     };
 
-    // Decodes `image_path` into 8-bit RGBA pixels via stb_image, forcing 4 channels
-    // regardless of the source format (matches the VK_FORMAT_R8G8B8A8_SRGB sampled image
-    // run_app creates for it). Generic decode, not glTF-specific, even though the sole
-    // current caller sources the path from a glTF material.
-    loaded_rgba8_image load_rgba8_image(std::filesystem::path const& image_path)
+    // Decodes `image_path` into 8-bit RGBA pixels via stb_image, forcing 4 channels regardless
+    // of the source format (matches the VK_FORMAT_R8G8B8A8_SRGB sampled image run_app creates
+    // for it), and writes them straight into a staging buffer's persistent mapping. stb's own
+    // decode target is the only host allocation the pixels pass through — there is no
+    // intermediate CPU-side copy to hand back. Generic decode, not glTF-specific, even though
+    // the sole current caller sources the path from a glTF material.
+    staged_rgba8_image load_rgba8_image(
+        vkgc::vulkan_context const& vk_context,
+        vkgc::vulkan_object_registry& vk_object_registry,
+        std::filesystem::path const& image_path)
     {
-        loaded_rgba8_image result;
+        staged_rgba8_image result;
 
         std::string const path_str = image_path.string();
 
@@ -280,16 +287,32 @@ namespace
             height,
             channels);
 
-        result.width = static_cast<std::uint32_t>(width);
-        result.height = static_cast<std::uint32_t>(height);
-
-        // stbi_image_free fires when this function returns; copy the bytes out since the
-        // caller can no longer hold a span over stb's buffer once it's freed.
         auto const image_size_bytes = static_cast<std::size_t>(width) * static_cast<std::size_t>(height) * 4u;
         auto const pixel_bytes = std::as_bytes(std::span{pixels, image_size_bytes});
-        result.pixels.assign(pixel_bytes.begin(), pixel_bytes.end());
 
+        auto const staging_buffer = vkgc::create_staging_buffer(vk_object_registry, image_size_bytes);
+        if (!staging_buffer.is_valid())
+        {
+            return result;
+        }
+
+        // stbi_image_free fires when this function returns, so the pixels have to land in memory
+        // the caller still owns; the staging mapping is both that memory and the transfer source
+        // the image copy will read, so one memcpy covers what used to be a copy plus an upload.
+        if (!vkgc::upload_host_mapped_buffer(vk_context, vk_object_registry, staging_buffer, pixel_bytes, true))
+        {
+            vk_object_registry.destroy_immediate(staging_buffer);
+            return result;
+        }
+
+        result.staging_buffer = staging_buffer;
+        result.extent = {
+            .width{static_cast<std::uint32_t>(width)},
+            .height{static_cast<std::uint32_t>(height)},
+            .depth{1}
+        };
         result.valid = true;
+
         return result;
     }
 }
@@ -535,27 +558,27 @@ static bool run_app(
         mesh.indices.size(),
         gltf_path.string());
 
-    // Decode the base-color image CPU-side, move the pixels through a staging buffer into
-    // a device-local sampled image, and create the sampler that will read it.
+    // Decode the base-color image into a staging buffer, copy that into a device-local sampled
+    // image, and create the sampler that will read it.
     vkgc::vk_image_handle base_color_texture_image;
     vkgc::vk_sampler_handle base_color_texture_sampler;
 
     if (!mesh.base_color_texture_path.empty())
     {
-        auto const base_color_image = load_rgba8_image(mesh.base_color_texture_path);
+        auto const base_color_image = load_rgba8_image(vk_context, vk_object_registry, mesh.base_color_texture_path);
         if (base_color_image.valid)
         {
-            VkExtent3D const texture_extent{
-                .width{base_color_image.width},
-                .height{base_color_image.height},
-                .depth{1}
+            // The staging buffer arrives populated; it can go as soon as the submission below
+            // has waited out the copy that reads it.
+            vkgc::scope_guard const free_staging_buffer{
+                [&] { vk_object_registry.destroy_immediate(base_color_image.staging_buffer); }
             };
 
             auto constexpr image_format = VK_FORMAT_R8G8B8A8_SRGB;
             base_color_texture_image = vkgc::create_sampled_texture(
                 vk_object_registry,
                 image_format,
-                texture_extent);
+                base_color_image.extent);
             if (!base_color_texture_image.is_valid())
             {
                 std::println(stderr, "[Vulkan] : Error : failed to create base-color texture");
@@ -590,23 +613,6 @@ static bool run_app(
                 return false;
             }
 
-            auto const texture_data = std::span{base_color_image.pixels};
-
-            auto const staging_buffer = vkgc::create_staging_buffer(vk_object_registry, texture_data.size());
-            if (!staging_buffer.is_valid())
-            {
-                return false;
-            }
-
-            vkgc::scope_guard const free_staging_buffer{
-                [&] { vk_object_registry.destroy_immediate(staging_buffer); }
-            };
-
-            if (!upload_buffer(vk_context, vk_object_registry, main_queue_command_pool, staging_buffer, texture_data))
-            {
-                return false;
-            }
-
             // One lookup covers the barriers and the copy below: native image plus the aspect
             // mask the registry already derived from the format at creation time.
             auto const texture = vk_object_registry.resolve_image(base_color_texture_image);
@@ -615,7 +621,7 @@ static bool run_app(
                 return false;
             }
 
-            auto const staging_buffer_handle = vk_object_registry.resolve_handle(staging_buffer);
+            auto const staging_buffer_handle = vk_object_registry.resolve_handle(base_color_image.staging_buffer);
             if (!VKGC_ENSURE_VKHANDLE(staging_buffer_handle))
             {
                 return false;
@@ -673,7 +679,7 @@ static bool run_app(
                         .layerCount{1}
                     },
                     .imageOffset{.x{0}, .y{0}, .z{0}},
-                    .imageExtent{texture_extent}
+                    .imageExtent{base_color_image.extent}
                 };
 
                 VkCopyBufferToImageInfo2 const copy_buffer_to_image_info{
