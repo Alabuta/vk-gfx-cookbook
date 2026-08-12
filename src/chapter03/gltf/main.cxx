@@ -1232,12 +1232,17 @@ static bool run_app(
         if (!acquired.has_value())
         {
             VKGC_VERIFYF(
-                acquired.error() != vkgc::present_status::out_of_date,
-                "vulkan surface no longer compatible with the swapchain, unexpected on this stage of the frame");
-
-            VKGC_VERIFYF(
                 acquired.error() != vkgc::present_status::error,
                 "unexpected error occurred while acquiring the swapchain image");
+
+            frame_ring.retire_frame();
+
+            if (!rebuild_swapchain_resources())
+            {
+                return false;
+            }
+
+            return true;
         }
 
         auto [

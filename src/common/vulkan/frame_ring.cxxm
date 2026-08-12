@@ -34,6 +34,11 @@ export namespace vkgc
         // cursor; the slot is chosen in begin_frame via frame_index modulo.
         void end_frame();
 
+        // Undoes a begin_frame whose work never reached the queue: the frame is
+        // retired without advancing the timeline, so the caller keeps its frame
+        // index and retries it. end_frame() must not be used for this.
+        void retire_frame();
+
         [[nodiscard]]
         vk_timeline_semaphore_handle frame_slot_semaphore() const noexcept;
 

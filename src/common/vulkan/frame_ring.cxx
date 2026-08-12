@@ -108,6 +108,11 @@ namespace vkgc
         ended_frame_index_ = started_frame_index_;
     }
 
+    void vulkan_frame_ring::retire_frame()
+    {
+        started_frame_index_ = ended_frame_index_;
+    }
+
     vk_timeline_semaphore_handle vulkan_frame_ring::frame_slot_semaphore() const noexcept
     {
         return frame_slot_semaphore_;
