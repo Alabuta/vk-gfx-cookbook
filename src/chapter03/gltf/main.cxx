@@ -1637,6 +1637,8 @@ int main()
 {
     vkgc::bootstrap_app();
 
+    int exit_code{0};
+
     {
         auto const [width, height] = std::pair<std::uint32_t, std::uint32_t>{1280, 800};
 
@@ -1651,9 +1653,11 @@ int main()
 
         if (!run_app(vk_context, vk_object_registry, window))
         {
-            return -1;
+            exit_code = -1;
         }
     }
 
     vkgc::terminate_app();
+
+    return exit_code;
 }
