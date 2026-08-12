@@ -1,0 +1,94 @@
+module;
+
+#include <cstdint>
+#include <span>
+
+#include <volk.h>
+
+export module vkgc.vulkan_synchronization;
+
+export namespace vkgc
+{
+    // Canonical site for image-barrier and dependency-info construction across every chapter:
+    // nothing under src/chapter* should spell VkImageMemoryBarrier2 or VkDependencyInfo by hand
+    // again. Only the sType / pNext / QUEUE_FAMILY_IGNORED / subresource-range / count-and-pointer
+    // plumbing lives here — the vkCmd* calls, the render pass, and the queue submission stay in
+    // the chapters, where what they order is the lesson.
+
+    // Every field of a full-subresource image transition's execution and memory dependency, named
+    // so a call site cannot silently swap the src and dst halves. Spell all eight semantic fields
+    // at every call site even though they default: which stages and accesses a layout change
+    // orders is the part worth reading, and inferring them from the layouts would be guesswork.
+    struct image_transition
+    {
+        VkImage image{VK_NULL_HANDLE};
+        VkImageAspectFlags aspect{VK_IMAGE_ASPECT_COLOR_BIT};
+
+        VkImageLayout old_layout{VK_IMAGE_LAYOUT_UNDEFINED};
+        VkImageLayout new_layout{VK_IMAGE_LAYOUT_UNDEFINED};
+
+        // Zero-initialized rather than spelled VK_PIPELINE_STAGE_2_NONE / VK_ACCESS_2_NONE, both of
+        // which are 0. The 64-bit flag types cannot be C enums, so vulkan_core.h declares that
+        // whole family as `static const` variables — internal linkage, hence TU-local to this
+        // module's global module fragment. Naming one in an exported default member initializer
+        // would expose a TU-local entity, which is ill-formed. The same applies to any
+        // VkAccessFlags2 / VkPipelineStageFlags2 / VkFormatFeatureFlags2 / VkBufferUsageFlags2 /
+        // VkPipelineCreateFlags2 constant added to an interface unit later; implementation units
+        // and non-module TUs such as the chapter mains can spell them freely.
+        VkPipelineStageFlags2 src_stage{};
+        VkAccessFlags2 src_access{};
+        VkPipelineStageFlags2 dst_stage{};
+        VkAccessFlags2 dst_access{};
+
+        std::uint32_t base_mip_level{0};
+        std::uint32_t level_count{1};
+        std::uint32_t base_array_layer{0};
+        std::uint32_t layer_count{1};
+    };
+
+    [[nodiscard]]
+    constexpr VkImageMemoryBarrier2 image_memory_barrier(image_transition const& transition)
+    {
+        return VkImageMemoryBarrier2{
+            .sType{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2},
+            .pNext{nullptr},
+            .srcStageMask{transition.src_stage},
+            .srcAccessMask{transition.src_access},
+            .dstStageMask{transition.dst_stage},
+            .dstAccessMask{transition.dst_access},
+            .oldLayout{transition.old_layout},
+            .newLayout{transition.new_layout},
+            .srcQueueFamilyIndex{VK_QUEUE_FAMILY_IGNORED},
+            .dstQueueFamilyIndex{VK_QUEUE_FAMILY_IGNORED},
+            .image{transition.image},
+            .subresourceRange{
+                .aspectMask{transition.aspect},
+                .baseMipLevel{transition.base_mip_level},
+                .levelCount{transition.level_count},
+                .baseArrayLayer{transition.base_array_layer},
+                .layerCount{transition.layer_count}
+            }
+        };
+    }
+
+    // Image-only dependency, the only kind the chapters record. The result points into `barriers`,
+    // so that storage has to outlive the vkCmdPipelineBarrier2 reading it: bind the barriers to a
+    // named local, never pass a temporary array.
+    [[nodiscard]]
+    constexpr VkDependencyInfo image_barrier_dependency_info(
+        std::span<VkImageMemoryBarrier2 const> const barriers,
+        VkDependencyFlags const flags = 0)
+    {
+        return VkDependencyInfo{
+            .sType{VK_STRUCTURE_TYPE_DEPENDENCY_INFO},
+            .pNext{nullptr},
+            .dependencyFlags{flags},
+            .memoryBarrierCount{0},
+            .pMemoryBarriers{nullptr},
+            .bufferMemoryBarrierCount{0},
+            .pBufferMemoryBarriers{nullptr},
+            .imageMemoryBarrierCount{static_cast<std::uint32_t>(barriers.size())},
+            .pImageMemoryBarriers{barriers.data()}
+        };
+    }
+}

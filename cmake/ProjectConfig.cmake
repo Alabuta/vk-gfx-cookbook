@@ -148,6 +148,9 @@ function(vkgc_attach_common_sources TARGET_NAME)
                     # vulkan/helpers
                     ${COMMON_DIR}/vulkan/helpers/resource_helpers.cxxm
 
+                    # vulkan/synchronization
+                    ${COMMON_DIR}/vulkan/synchronization/synchronization.cxxm
+
                     # vulkan/utility
                     ${COMMON_DIR}/vulkan/utility/ext_structs_chain.cxxm
                     ${COMMON_DIR}/vulkan/utility/slot_map.cxxm

@@ -44,6 +44,7 @@ import vkgc.vulkan_resource_helpers;
 import vkgc.vulkan_presenter;
 import vkgc.vulkan_frame_ring;
 import vkgc.vulkan_helpers;
+import vkgc.vulkan_synchronization;
 import vkgc.vulkan_vertex_layout;
 
 namespace
@@ -624,39 +625,22 @@ static bool run_app(
             auto const record_texture_upload = [&](VkCommandBuffer command_buffer)
             {
                 {
-                    VkImageMemoryBarrier2 const to_transfer_dst{
-                        .sType{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2},
-                        .pNext{nullptr},
-                        .srcStageMask{VK_PIPELINE_STAGE_2_NONE},
-                        .srcAccessMask{VK_ACCESS_2_NONE},
-                        .dstStageMask{VK_PIPELINE_STAGE_2_COPY_BIT},
-                        .dstAccessMask{VK_ACCESS_2_TRANSFER_WRITE_BIT},
-                        .oldLayout{VK_IMAGE_LAYOUT_UNDEFINED},
-                        .newLayout{VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL},
-                        .srcQueueFamilyIndex{VK_QUEUE_FAMILY_IGNORED},
-                        .dstQueueFamilyIndex{VK_QUEUE_FAMILY_IGNORED},
-                        .image{texture.image},
-                        .subresourceRange{
-                            .aspectMask{texture.desc.aspect},
-                            .baseMipLevel{0},
-                            .levelCount{1},
-                            .baseArrayLayer{0},
-                            .layerCount{1}
-                        }
+                    // Fresh image, so nothing to wait on: no source stage or access, just the
+                    // layout change the copy needs.
+                    std::array const to_transfer_dst{
+                        vkgc::image_memory_barrier({
+                            .image{texture.image},
+                            .aspect{texture.desc.aspect},
+                            .old_layout{VK_IMAGE_LAYOUT_UNDEFINED},
+                            .new_layout{VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL},
+                            .src_stage{VK_PIPELINE_STAGE_2_NONE},
+                            .src_access{VK_ACCESS_2_NONE},
+                            .dst_stage{VK_PIPELINE_STAGE_2_COPY_BIT},
+                            .dst_access{VK_ACCESS_2_TRANSFER_WRITE_BIT}
+                        })
                     };
 
-                    VkDependencyInfo const dependency_info{
-                        .sType{VK_STRUCTURE_TYPE_DEPENDENCY_INFO},
-                        .pNext{nullptr},
-                        .dependencyFlags{},
-                        .memoryBarrierCount{0},
-                        .pMemoryBarriers{nullptr},
-                        .bufferMemoryBarrierCount{0},
-                        .pBufferMemoryBarriers{nullptr},
-                        .imageMemoryBarrierCount{1},
-                        .pImageMemoryBarriers{&to_transfer_dst},
-                    };
-
+                    auto const dependency_info = vkgc::image_barrier_dependency_info(to_transfer_dst);
                     vkCmdPipelineBarrier2(command_buffer, &dependency_info);
                 }
 
@@ -689,44 +673,28 @@ static bool run_app(
                 vkCmdCopyBufferToImage2(command_buffer, &copy_buffer_to_image_info);
 
                 {
-                    VkImageMemoryBarrier2 const to_shader_read{
-                        .sType{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2},
-                        .pNext{nullptr},
-                        .srcStageMask{VK_PIPELINE_STAGE_2_COPY_BIT},
-                        .srcAccessMask{VK_ACCESS_2_TRANSFER_WRITE_BIT},
-                        .dstStageMask{VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT},
-                        .dstAccessMask{VK_ACCESS_2_SHADER_SAMPLED_READ_BIT},
-                        .oldLayout{VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL},
-                        .newLayout{VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL},
-                        .srcQueueFamilyIndex{VK_QUEUE_FAMILY_IGNORED},
-                        .dstQueueFamilyIndex{VK_QUEUE_FAMILY_IGNORED},
-                        .image{texture.image},
-                        .subresourceRange{
-                            .aspectMask{texture.desc.aspect},
-                            .baseMipLevel{0},
-                            .levelCount{1},
-                            .baseArrayLayer{0},
-                            .layerCount{1}
-                        }
+                    // Hand the copy's writes over to the fragment shader that samples them. This
+                    // is the last transition the texture needs: SHADER_READ_ONLY_OPTIMAL is the
+                    // steady-state layout create_sampled_texture recorded for it.
+                    std::array const to_shader_read{
+                        vkgc::image_memory_barrier({
+                            .image{texture.image},
+                            .aspect{texture.desc.aspect},
+                            .old_layout{VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL},
+                            .new_layout{VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL},
+                            .src_stage{VK_PIPELINE_STAGE_2_COPY_BIT},
+                            .src_access{VK_ACCESS_2_TRANSFER_WRITE_BIT},
+                            .dst_stage{VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT},
+                            .dst_access{VK_ACCESS_2_SHADER_SAMPLED_READ_BIT}
+                        })
                     };
 
-                    VkDependencyInfo const dependency_info{
-                        .sType{VK_STRUCTURE_TYPE_DEPENDENCY_INFO},
-                        .pNext{nullptr},
-                        .dependencyFlags{},
-                        .memoryBarrierCount{0},
-                        .pMemoryBarriers{nullptr},
-                        .bufferMemoryBarrierCount{0},
-                        .pBufferMemoryBarriers{nullptr},
-                        .imageMemoryBarrierCount{1},
-                        .pImageMemoryBarriers{&to_shader_read},
-                    };
-
+                    auto const dependency_info = vkgc::image_barrier_dependency_info(to_shader_read);
                     vkCmdPipelineBarrier2(command_buffer, &dependency_info);
                 }
             };
 
-            bool const texture_uploaded = submit_once(
+            bool const texture_uploaded = vkgc::submit_once(
                 vk_context,
                 vk_object_registry,
                 main_queue_command_pool,
@@ -1296,62 +1264,39 @@ static bool run_app(
             return false;
         }
 
+        // Both the entry and the present barrier below need it, and the swapchain format only
+        // changes across a rebuild, so derive it once per frame rather than per barrier.
+        auto const swapchain_aspect = vkgc::format_to_image_aspect(presenter.surface_format().format);
+
         {
-            std::array images_transition_barriers{
-                VkImageMemoryBarrier2{
-                    .sType{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2},
-                    .pNext{nullptr},
-                    .srcStageMask{VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT},
-                    .srcAccessMask{0},
-                    .dstStageMask{VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT},
-                    .dstAccessMask{VK_ACCESS_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT},
-                    .oldLayout{VK_IMAGE_LAYOUT_UNDEFINED},
-                    .newLayout{VK_IMAGE_LAYOUT_ATTACHMENT_OPTIMAL},
-                    .srcQueueFamilyIndex{VK_QUEUE_FAMILY_IGNORED},
-                    .dstQueueFamilyIndex{VK_QUEUE_FAMILY_IGNORED},
+            // Both attachments enter the frame from UNDEFINED: the swapchain image because its
+            // previous contents were presented and are not read back, the depth image because the
+            // pass clears it. The source halves still name the stage each image was last used in,
+            // so this frame's writes cannot overtake the previous frame's.
+            std::array const images_transition_barriers{
+                vkgc::image_memory_barrier({
                     .image{swapchain_image},
-                    .subresourceRange{
-                        .aspectMask{vkgc::format_to_image_aspect(presenter.surface_format().format)},
-                        .baseMipLevel{0},
-                        .levelCount{1},
-                        .baseArrayLayer{0},
-                        .layerCount{1}
-                    }
-                },
-                VkImageMemoryBarrier2{
-                    .sType{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2},
-                    .pNext{nullptr},
-                    .srcStageMask{VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT},
-                    .srcAccessMask{VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT},
-                    .dstStageMask{VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT},
-                    .dstAccessMask{VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT},
-                    .oldLayout{VK_IMAGE_LAYOUT_UNDEFINED},
-                    .newLayout{VK_IMAGE_LAYOUT_ATTACHMENT_OPTIMAL},
-                    .srcQueueFamilyIndex{VK_QUEUE_FAMILY_IGNORED},
-                    .dstQueueFamilyIndex{VK_QUEUE_FAMILY_IGNORED},
+                    .aspect{swapchain_aspect},
+                    .old_layout{VK_IMAGE_LAYOUT_UNDEFINED},
+                    .new_layout{VK_IMAGE_LAYOUT_ATTACHMENT_OPTIMAL},
+                    .src_stage{VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT},
+                    .src_access{VK_ACCESS_2_NONE},
+                    .dst_stage{VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT},
+                    .dst_access{VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT}
+                }),
+                vkgc::image_memory_barrier({
                     .image{depth_attachment.image},
-                    .subresourceRange{
-                        .aspectMask{depth_attachment.desc.aspect},
-                        .baseMipLevel{0},
-                        .levelCount{1},
-                        .baseArrayLayer{0},
-                        .layerCount{1}
-                    }
-                }
+                    .aspect{depth_attachment.desc.aspect},
+                    .old_layout{VK_IMAGE_LAYOUT_UNDEFINED},
+                    .new_layout{VK_IMAGE_LAYOUT_ATTACHMENT_OPTIMAL},
+                    .src_stage{VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT},
+                    .src_access{VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT},
+                    .dst_stage{VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT},
+                    .dst_access{VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT}
+                })
             };
 
-            VkDependencyInfo const dependency_info{
-                .sType{VK_STRUCTURE_TYPE_DEPENDENCY_INFO},
-                .pNext{nullptr},
-                .dependencyFlags{},
-                .memoryBarrierCount{0},
-                .pMemoryBarriers{nullptr},
-                .bufferMemoryBarrierCount{0},
-                .pBufferMemoryBarriers{nullptr},
-                .imageMemoryBarrierCount{static_cast<std::uint32_t>(images_transition_barriers.size())},
-                .pImageMemoryBarriers{images_transition_barriers.data()},
-            };
-
+            auto const dependency_info = vkgc::image_barrier_dependency_info(images_transition_barriers);
             vkCmdPipelineBarrier2(command_buffer, &dependency_info);
         }
 
@@ -1482,40 +1427,23 @@ static bool run_app(
         vkCmdEndRendering(command_buffer);
 
         {
-            // Swapchain image transition for following presentation
-            VkImageMemoryBarrier2 const to_present{
-                .sType{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2},
-                .pNext{nullptr},
-                .srcStageMask{VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT},
-                .srcAccessMask{VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT},
-                .dstStageMask{VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT},
-                .dstAccessMask{0},
-                .oldLayout{VK_IMAGE_LAYOUT_ATTACHMENT_OPTIMAL},
-                .newLayout{VK_IMAGE_LAYOUT_PRESENT_SRC_KHR},
-                .srcQueueFamilyIndex{VK_QUEUE_FAMILY_IGNORED},
-                .dstQueueFamilyIndex{VK_QUEUE_FAMILY_IGNORED},
-                .image{swapchain_image},
-                .subresourceRange{
-                    .aspectMask{vkgc::format_to_image_aspect(presenter.surface_format().format)},
-                    .baseMipLevel{0},
-                    .levelCount{1},
-                    .baseArrayLayer{0},
-                    .layerCount{1}
-                }
+            // Swapchain image transition for following presentation. No destination access: the
+            // presentation engine's read is synchronized by the present-wait semaphore, not by
+            // this barrier, which only has to make the colour writes visible and change layout.
+            std::array const to_present{
+                vkgc::image_memory_barrier({
+                    .image{swapchain_image},
+                    .aspect{swapchain_aspect},
+                    .old_layout{VK_IMAGE_LAYOUT_ATTACHMENT_OPTIMAL},
+                    .new_layout{VK_IMAGE_LAYOUT_PRESENT_SRC_KHR},
+                    .src_stage{VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT},
+                    .src_access{VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT},
+                    .dst_stage{VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT},
+                    .dst_access{VK_ACCESS_2_NONE}
+                })
             };
 
-            VkDependencyInfo const dependency_info{
-                .sType{VK_STRUCTURE_TYPE_DEPENDENCY_INFO},
-                .pNext{nullptr},
-                .dependencyFlags{},
-                .memoryBarrierCount{0},
-                .pMemoryBarriers{nullptr},
-                .bufferMemoryBarrierCount{0},
-                .pBufferMemoryBarriers{nullptr},
-                .imageMemoryBarrierCount{1},
-                .pImageMemoryBarriers{&to_present},
-            };
-
+            auto const dependency_info = vkgc::image_barrier_dependency_info(to_present);
             vkCmdPipelineBarrier2(command_buffer, &dependency_info);
         }
 
@@ -1542,19 +1470,21 @@ static bool run_app(
             std::array const command_buffer_submit_info{
                 VkCommandBufferSubmitInfo{
                     .sType{VK_STRUCTURE_TYPE_COMMAND_BUFFER_SUBMIT_INFO},
-                   .pNext{nullptr},
-                   .commandBuffer{command_buffer},
-                   .deviceMask{0}
-               }
+                    .pNext{nullptr},
+                    .commandBuffer{command_buffer},
+                    .deviceMask{0}
+                }
             };
 
+            // The timeline value retires the frame slot for the ring, so it waits on every stage;
+            // the present-wait semaphore only gates vkQueuePresentKHR reading the colour output.
             std::array const signal_semaphores_info{
                 VkSemaphoreSubmitInfo{
                     .sType{VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO},
                     .pNext{nullptr},
                     .semaphore{frame_slot_semaphore},
                     .value{frame_index},
-                    .stageMask{VK_PIPELINE_STAGE_ALL_COMMANDS_BIT},
+                    .stageMask{VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT},
                     .deviceIndex{0}
                 },
                 VkSemaphoreSubmitInfo{
