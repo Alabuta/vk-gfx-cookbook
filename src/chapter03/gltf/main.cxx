@@ -46,11 +46,6 @@ import vkgc.vulkan_frame_ring;
 import vkgc.vulkan_helpers;
 import vkgc.vulkan_vertex_layout;
 
-namespace vkgc
-{
-    std::uint32_t constexpr kFramesInFlight{2}; // belongs to renderer settings
-}
-
 namespace
 {
     // Interleaved vertex the chapter03 shader consumes. Field order and sizes mirror the

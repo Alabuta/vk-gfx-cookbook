@@ -35,11 +35,6 @@ import vkgc.vulkan_presenter;
 import vkgc.vulkan_frame_ring;
 import vkgc.vulkan_helpers;
 
-namespace vkgc
-{
-    std::uint32_t constexpr kFramesInFlight{2}; // belongs to renderer settings
-}
-
 static bool run_app(std::uint32_t width, std::uint32_t height)
 {
     vkgc::vulkan_context vk_context{{.enable_validation{true}}, {}};

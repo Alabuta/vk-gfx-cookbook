@@ -11,6 +11,11 @@ import vkgc.vulkan_object_registry;
 
 export namespace vkgc
 {
+    // Default frame-ring depth. A chapter wanting a different depth passes its
+    // own value to both vulkan_presenter and vulkan_frame_ring; this constant
+    // exists so the two cannot drift apart by default.
+    std::uint32_t constexpr kFramesInFlight{2};
+
     class vulkan_frame_ring final
     {
     public:
