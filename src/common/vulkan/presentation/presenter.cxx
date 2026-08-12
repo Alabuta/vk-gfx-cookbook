@@ -27,7 +27,8 @@ namespace vkgc
         std::uint32_t const frames_in_flight,
         swapchain_params const& swapchain_params)
         : device_{device},
-          object_registry_{object_registry}
+          object_registry_{object_registry},
+          kFramesInFlight_{frames_in_flight}
     {
         if (!VKGC_ENSURE(device.is_valid()) || !VKGC_ENSURE_VKHANDLE(surface))
         {
@@ -57,7 +58,7 @@ namespace vkgc
         }
 
         auto const semaphores_created = create_semaphores(
-            frames_in_flight,
+            kFramesInFlight_,
             static_cast<std::uint32_t>(swapchain_images_.size()));
 
         if (!VKGC_ENSURE(semaphores_created))
@@ -210,9 +211,7 @@ namespace vkgc
         }
     }
 
-    void vulkan_presenter::recreate_swapchain(
-        VkSurfaceKHR surface,
-        swapchain_params const& swapchain_params)
+    void vulkan_presenter::recreate_swapchain(VkSurfaceKHR surface, swapchain_params const& swapchain_params)
     {
         VkSwapchainKHR previous{swapchain_handle_};
         swapchain_handle_ = VK_NULL_HANDLE;
@@ -239,10 +238,30 @@ namespace vkgc
         }
 
         query_swapchain_images();
+
         if (!VKGC_ENSURE(!swapchain_images_.empty()))
         {
             vkDestroySwapchainKHR(device_.handle(), swapchain_handle_, nullptr);
             swapchain_handle_ = VK_NULL_HANDLE;
+
+            return;
+        }
+
+        // Neither semaphore array survives a rebuild.
+        destroy_semaphores();
+
+        auto const semaphores_created = create_semaphores(
+            kFramesInFlight_,
+            static_cast<std::uint32_t>(swapchain_images_.size()));
+
+        if (!VKGC_ENSURE(semaphores_created))
+        {
+            destroy_semaphores();
+
+            vkDestroySwapchainKHR(device_.handle(), swapchain_handle_, nullptr);
+            swapchain_handle_ = VK_NULL_HANDLE;
+
+            swapchain_images_.clear();
         }
     }
 

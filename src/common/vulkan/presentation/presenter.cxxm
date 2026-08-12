@@ -90,11 +90,11 @@ export namespace vkgc
         present_status request_presentation(VkQueue queue);
 
         // vkDeviceWaitIdle, then destroy the previous swapchain and rebuild
-        // (using oldSwapchain). image_acquired_semaphores_ are untouched
-        // (sized by frames_in_flight, independent of image_count).
-        void recreate_swapchain(
-            VkSurfaceKHR surface,
-            swapchain_params const& swapchain_params);
+        // (using oldSwapchain). Both semaphore arrays are recreated: the
+        // present-wait array is indexed by swapchain image and the driver may
+        // report a different image count, and a present that failed with
+        // out_of_date leaves its wait semaphore in an undefined state.
+        void recreate_swapchain(VkSurfaceKHR surface, swapchain_params const& swapchain_params);
 
         // Marks the swapchain as needing rebuild. The next acquire_image()
         // returns present_status::out_of_date without touching the driver,
@@ -112,6 +112,8 @@ export namespace vkgc
 
         vulkan_device const& device_;
         vulkan_object_registry& object_registry_;
+
+        std::uint32_t const kFramesInFlight_;
 
         VkSwapchainKHR swapchain_handle_{VK_NULL_HANDLE};
 
