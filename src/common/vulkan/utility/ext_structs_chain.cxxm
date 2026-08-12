@@ -67,6 +67,8 @@ export namespace vkgc
 
     private:
 
+        Tuple structs_;
+
         void chain() noexcept
         {
             if constexpr (Size > 1)
@@ -79,7 +81,5 @@ export namespace vkgc
 
             std::get<Size - 1>(structs_).pNext = nullptr;
         }
-
-        Tuple structs_;
     };
 }
