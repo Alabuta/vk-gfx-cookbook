@@ -1,0 +1,26 @@
+module;
+
+#include <cstddef>
+#include <span>
+
+#include <volk.h>
+
+export module vkgc.vulkan_shader_stages;
+
+import vkgc.vulkan_helpers;
+
+export namespace vkgc
+{
+    // Canonical site for building a graphics pipeline's shader stages across every chapter.
+    using inline_shader_stage =
+        vulkan_extending_structs_chain<VkPipelineShaderStageCreateInfo, VkShaderModuleCreateInfo>;
+
+    // A shader stage whose module is supplied inline: VkShaderModuleCreateInfo is chained onto
+    // VkPipelineShaderStageCreateInfo::pNext, so no VkShaderModule object is created at all.
+    [[nodiscard]]
+    inline_shader_stage inline_spirv_shader_stage(
+        VkShaderStageFlagBits stage,
+        std::span<std::byte const> shader_code,
+        VkSpecializationInfo const* specialization = nullptr,
+        char const* entry_point = "main");
+}

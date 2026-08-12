@@ -45,6 +45,7 @@ import vkgc.vulkan_presenter;
 import vkgc.vulkan_frame_ring;
 import vkgc.vulkan_helpers;
 import vkgc.vulkan_synchronization;
+import vkgc.vulkan_shader_stages;
 import vkgc.vulkan_vertex_layout;
 
 namespace
@@ -479,45 +480,10 @@ static bool run_app(
         !shader_code.empty() && shader_code.size() % sizeof(std::uint32_t) == 0,
         "invalid byte code buffer size");
 
-    vkgc::vulkan_extending_structs_chain shader_vertex_stage{
-        VkPipelineShaderStageCreateInfo{
-            .sType{VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO},
-            .pNext{nullptr},
-            .flags{0},
-            .stage{VK_SHADER_STAGE_VERTEX_BIT},
-            .module{VK_NULL_HANDLE},
-            .pName{"main"},
-            .pSpecializationInfo{nullptr}
-        },
-        VkShaderModuleCreateInfo{
-            .sType{VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO},
-            .pNext{nullptr},
-            .flags{0},
-            .codeSize{static_cast<std::uint32_t>(shader_code.size())},
-            .pCode{reinterpret_cast<std::uint32_t const*>(shader_code.data())}
-        }
-    };
+    auto const shader_vertex_stage = vkgc::inline_spirv_shader_stage(VK_SHADER_STAGE_VERTEX_BIT, shader_code);
+    auto const shader_fragment_stage = vkgc::inline_spirv_shader_stage(VK_SHADER_STAGE_FRAGMENT_BIT, shader_code);
 
-    vkgc::vulkan_extending_structs_chain shader_fragment_stage{
-        VkPipelineShaderStageCreateInfo{
-            .sType{VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO},
-            .pNext{nullptr},
-            .flags{0},
-            .stage{VK_SHADER_STAGE_FRAGMENT_BIT},
-            .module{VK_NULL_HANDLE},
-            .pName{"main"},
-            .pSpecializationInfo{nullptr}
-        },
-        VkShaderModuleCreateInfo{
-            .sType{VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO},
-            .pNext{nullptr},
-            .flags{0},
-            .codeSize{static_cast<std::uint32_t>(shader_code.size())},
-            .pCode{reinterpret_cast<std::uint32_t const*>(shader_code.data())}
-        }
-    };
-
-    std::array const shader_stages{*shader_vertex_stage.as_pointer(), *shader_fragment_stage.as_pointer()};
+    std::array const shader_stages{shader_vertex_stage.get<0>(), shader_fragment_stage.get<0>()};
 
     VkPipelineInputAssemblyStateCreateInfo input_assembly_state{
         .sType{VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO},
@@ -1063,7 +1029,7 @@ static bool run_app(
         .alphaToOneEnable{VK_FALSE}
     };
 
-    std::filesystem::path const pipeline_cache_path{std::filesystem::path{kCacheDir} / "chapter03_gltf.pipeline"};
+    std::filesystem::path const pipeline_cache_path{std::filesystem::path{vkgc::kCacheDir} / "chapter03_gltf.pipeline"};
 
     vkgc::vk_pipeline_cache_handle pipeline_cache;
     if (auto const cache_data = vkgc::load_binary_file<std::byte>(pipeline_cache_path); !cache_data.empty())

@@ -107,6 +107,9 @@ function(vkgc_attach_common_sources TARGET_NAME)
             ${COMMON_DIR}/vulkan/helpers/images.cxx
             ${COMMON_DIR}/vulkan/helpers/memory_binding.cxx
 
+            # vulkan/rendering
+            ${COMMON_DIR}/vulkan/rendering/shader_stages.cxx
+
             # geometry
             ${COMMON_DIR}/geometry/box.cxx
 
