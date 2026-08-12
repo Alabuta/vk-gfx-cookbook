@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
@@ -29,10 +30,8 @@
 #include "vulkan/assert.hxx"
 #include "vulkan/format.hxx"
 
-std::string_view constexpr kCacheDir{COOKBOOK_CACHE_DIR_STRING};
-std::string_view constexpr kAssetDir{COOKBOOK_ASSET_DIR_STRING};
-
 import vkgc.bootstrap;
+import vkgc.cookbook_paths;
 import vkgc.scope_guard;
 import vkgc.file_io;
 import vkgc.window;
@@ -354,7 +353,7 @@ static bool run_app(
         swapchain_params};
     VKGC_VERIFY(presenter.is_valid());
 
-    auto connect_on_resize = window.connect_on_resize(
+    auto resize_connection = window.connect_on_resize(
         [&width, &height, &presenter](std::uint32_t const new_width, std::uint32_t const new_height)
         {
             width = new_width;
@@ -472,7 +471,7 @@ static bool run_app(
         return true;
     };
 
-    std::filesystem::path const path{std::filesystem::path{kCacheDir} / "chapter03/gltf/chapter03_gltf.spv"};
+    std::filesystem::path const path{std::filesystem::path{vkgc::kCacheDir} / "chapter03/gltf/chapter03_gltf.spv"};
     auto spirv_words = vkgc::load_binary_file<std::uint32_t>(path);
     if (!VKGC_ENSUREF(!spirv_words.empty(), "failed to load shader [{}]", path.string()))
     {
@@ -544,7 +543,7 @@ static bool run_app(
         }
     };
 
-    std::filesystem::path const gltf_path{std::filesystem::path{kAssetDir} / "chapter03/rubber_duck/scene.gltf"};
+    std::filesystem::path const gltf_path{std::filesystem::path{vkgc::kAssetDir} / "chapter03/rubber_duck/scene.gltf"};
     auto const mesh = load_gltf_mesh(gltf_path);
     if (!mesh.valid)
     {
@@ -754,24 +753,24 @@ static bool run_app(
     auto const vertex_data = std::as_bytes(std::span{mesh.vertices});
     auto const index_data = std::as_bytes(std::span{mesh.indices});
 
-    auto const vertex_buffer = create_vertex_buffer(vk_object_registry, vertex_data.size());
+    auto const vertex_buffer = vkgc::create_vertex_buffer(vk_object_registry, vertex_data.size());
     if (!vertex_buffer.is_valid())
     {
         return false;
     }
 
-    auto const index_buffer = create_index_buffer(vk_object_registry, index_data.size());
+    auto const index_buffer = vkgc::create_index_buffer(vk_object_registry, index_data.size());
     if (!index_buffer.is_valid())
     {
         return false;
     }
 
-    if (!upload_buffer(vk_context, vk_object_registry, main_queue_command_pool, vertex_buffer, vertex_data))
+    if (!vkgc::upload_buffer(vk_context, vk_object_registry, main_queue_command_pool, vertex_buffer, vertex_data))
     {
         return false;
     }
 
-    if (!upload_buffer(vk_context, vk_object_registry, main_queue_command_pool, index_buffer, index_data))
+    if (!vkgc::upload_buffer(vk_context, vk_object_registry, main_queue_command_pool, index_buffer, index_data))
     {
         return false;
     }
@@ -1189,10 +1188,6 @@ static bool run_app(
 
         auto const view = glm::inverse(view_point);
 
-        /*glm::mat4 const view{
-            glm::lookAt(glm::vec3{0.f, 1.f, 2.f}, glm::vec3{0.f, 0.f, 0.f}, glm::vec3{0.f, 1.f, 0.f})
-        };*/
-
         auto normal = glm::inverseTranspose(view * model);
 
         per_frame_shader_data const shader_data{
@@ -1380,6 +1375,9 @@ static bool run_app(
             .clearValue{.color{.float32{.64f, .64f, .64f, 1.f}}}
         };
 
+        // Depth clears to 0, not 1: the projection is reversed-Z (math/transforms.hxx) and the
+        // pipeline compares with VK_COMPARE_OP_GREATER, so 0 is the far plane. Nothing samples the
+        // buffer afterwards, hence DONT_CARE on store.
         VkRenderingAttachmentInfo const depth_attachment_info{
             .sType{VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO},
             .pNext{nullptr},
@@ -1393,15 +1391,15 @@ static bool run_app(
             .clearValue{.depthStencil{0.f, 0}}
         };
 
-        auto const [render_width, render_height] = presenter.surface_extent();
+        auto const render_extent = presenter.surface_extent();
 
-        VkRenderingInfo const renderingInfo{
+        VkRenderingInfo const rendering_info{
             .sType{VK_STRUCTURE_TYPE_RENDERING_INFO},
             .pNext{nullptr},
             .flags{0},
             .renderArea{
                 .offset{0, 0},
-                .extent{.width{render_width}, .height{render_height}}
+                .extent{render_extent}
             },
             .layerCount{1},
             .viewMask{0},
@@ -1410,19 +1408,19 @@ static bool run_app(
             .pDepthAttachment{&depth_attachment_info},
             .pStencilAttachment{nullptr}
         };
-        vkCmdBeginRendering(command_buffer, &renderingInfo);
+        vkCmdBeginRendering(command_buffer, &rendering_info);
 
         VkViewport const viewport{
             .x{0},
-            .y{static_cast<float>(render_height)},
-            .width{static_cast<float>(render_width)},
-            .height{-static_cast<float>(render_height)},
+            .y{static_cast<float>(render_extent.height)},
+            .width{static_cast<float>(render_extent.width)},
+            .height{-static_cast<float>(render_extent.height)},
             .minDepth{0},
             .maxDepth{1},
         };
         vkCmdSetViewport(command_buffer, 0, 1, &viewport);
 
-        VkRect2D const scissor{.offset{0, 0}, .extent{render_width, render_height}};
+        VkRect2D const scissor{.offset{0, 0}, .extent{render_extent.width, render_extent.height}};
         vkCmdSetScissor(command_buffer, 0, 1, &scissor);
 
         auto const pipeline_handle = vk_object_registry.resolve_handle(pipeline);
