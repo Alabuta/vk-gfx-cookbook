@@ -1094,6 +1094,7 @@ static bool run_app(
         glm::mat4 constexpr view_point{glm::translate(glm::identity<glm::mat4>(), glm::vec3{0.f, 1.f, 2.f})};
 
         auto const view = glm::inverse(view_point);
+        // view = glm::lookAt(glm::vec3{0.f, 1.f, 2.f}, glm::vec3{0.f, 1.f, 0.f}, glm::vec3{0.f, 1.f, 0.f});
 
         auto normal = glm::inverseTranspose(view * model);
 
@@ -1277,7 +1278,7 @@ static bool run_app(
             .resolveImageLayout{VK_IMAGE_LAYOUT_UNDEFINED},
             .loadOp{VK_ATTACHMENT_LOAD_OP_CLEAR},
             .storeOp{VK_ATTACHMENT_STORE_OP_DONT_CARE},
-            .clearValue{.depthStencil{0.f, 0}}
+            .clearValue{.depthStencil{.depth{0.f}, .stencil{0}}}
         };
 
         auto const render_extent = presenter.surface_extent();
