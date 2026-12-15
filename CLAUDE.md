@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-Implementations following **"Vulkan 3D Graphics Rendering Cookbook — Second Edition"** (Kosarevsky, Medvedev, Latypov; Packt 2025). Organized as progressive chapters teaching Vulkan concepts. Written in modern C++23. Currently in early development (chapter 1 in progress).
+Implementations following **"Vulkan 3D Graphics Rendering Cookbook — Second Edition"** (Kosarevsky, Medvedev, Latypov; Packt 2025). Organized as progressive chapters teaching Vulkan concepts. Written in modern C++23. Chapters 1–3 are implemented, except chapter 1's BC7 compression, and chapter 3 is still being refined; chapters 4–11 are not started.
 
 ### Book Chapters
 
@@ -22,16 +22,16 @@ Implementations following **"Vulkan 3D Graphics Rendering Cookbook — Second Ed
 
 ## Build System
 
-CMake 3.30+ with the single-config `Ninja` generator. Dependencies fetched via `FetchContent` (no manual installs needed except system-level X11 on Linux). `CMakePresets.json` ships nine visible configure presets — `Debug`, `Development`, `Shipping`, `Debug ASan`, `Development ASan`, `Shipping ASan`, `Debug UBSan`, `Development UBSan`, `Shipping UBSan` — plus hidden `_base`, `_asan`, and `_ubsan` mixins. Each preset pins `CMAKE_BUILD_TYPE` (Debug / RelWithDebInfo / Release) and the relevant `VKGC_ENABLE_ASAN` / `VKGC_ENABLE_UBSAN`; none pin a compiler. The two sanitizers compose (`-fsanitize=address,undefined`); the shipped presets enable one at a time, so multi-inherit `_asan` + `_ubsan` in `CMakeUserPresets.json` to run both. UBSan is **Clang-only** (clang-cl trap mode, Clang-MSYS print mode) — the configure refuses MSVC native and the GCC family, since GCC ICEs instrumenting this project's C++20 module units. Compiler choice is the developer's, applied externally (env, CLI, or `CMakeUserPresets.json`). No `buildPresets` section — single-config makes them redundant, and dropping them keeps CLion's profile names clean (CLion uses the configure preset's `name` field directly).
+CMake 3.30+ with the single-config `Ninja` generator. Dependencies fetched via `FetchContent`; only the Vulkan SDK (which also ships Slang) and, on Linux, the system X11 libraries plus at least one Vulkan WSI backend (`libwayland-dev` or `libxcb1-dev`) need a manual install. `CMakePresets.json` ships nine visible configure presets — `debug`, `development`, `shipping`, `debug-asan`, `development-asan`, `shipping-asan`, `debug-ubsan`, `development-ubsan`, `shipping-ubsan` — plus hidden `_base`, `_asan`, and `_ubsan` mixins. Each preset pins `CMAKE_BUILD_TYPE` (Debug / RelWithDebInfo / Release) and the relevant `VKGC_ENABLE_ASAN` / `VKGC_ENABLE_UBSAN`; none pin a compiler. The two sanitizers compose (`-fsanitize=address,undefined`); the shipped presets enable one at a time, so multi-inherit `_asan` + `_ubsan` in `CMakeUserPresets.json` to run both. UBSan is **Clang-only** (clang-cl trap mode, Clang-MSYS print mode) — the configure refuses MSVC native and the GCC family, since GCC ICEs instrumenting this project's C++20 module units. Compiler choice is the developer's, applied externally (env, CLI, or `CMakeUserPresets.json`). No `buildPresets` section — single-config makes them redundant, and dropping them keeps CLion's profile names clean.
 
-Preset names contain spaces so the CLion profile UI shows them verbatim; quote them on the CLI (`cmake --preset "Debug ASan"`). Build directories follow the same names (`build/Debug ASan/` etc.) — same quoting rule applies.
+Preset `name`s are lowercase and hyphenated, so the CLI needs no quoting (`cmake --preset debug-asan`); the human-readable label lives in `displayName` (`Debug ASan`). Build directories follow the `name` (`build/debug-asan/` etc.).
 
 ### Compiler selection
 
 `CMakePresets.json` doesn't set `CMAKE_C_COMPILER` / `CMAKE_CXX_COMPILER`. Pick one of:
 
 1. **Environment** — launch the configure from a shell where your toolchain is on PATH (vcvars64 for `cl` / `clang-cl`; MSYS2 UCRT64 for `g++` / `clang++`; system shell on Linux). CMake autodetects.
-2. **`CC` / `CXX` env vars** — `CXX=clang-cl cmake --preset Debug`.
+2. **`CC` / `CXX` env vars** — `CXX=clang-cl cmake --preset debug`.
 3. **`CMakeUserPresets.json`** (local, gitignored) — define a hidden compiler-base and multi-inherit it alongside the committed build-type presets:
    ```json
    {
@@ -40,29 +40,29 @@ Preset names contain spaces so the CLion profile UI shows them verbatim; quote t
            { "name": "_msvc",     "hidden": true, "cacheVariables": { "CMAKE_C_COMPILER": "cl",       "CMAKE_CXX_COMPILER": "cl" } },
            { "name": "_clang-cl", "hidden": true, "cacheVariables": { "CMAKE_C_COMPILER": "clang-cl", "CMAKE_CXX_COMPILER": "clang-cl" } },
 
-           { "name": "MSVC Debug",             "inherits": ["_msvc", "Debug"] },
-           { "name": "MSVC Development",       "inherits": ["_msvc", "Development"] },
-           { "name": "MSVC Shipping",          "inherits": ["_msvc", "Shipping"] },
-           { "name": "MSVC Debug ASan",        "inherits": ["_msvc", "Debug ASan"] },
-           { "name": "MSVC Development ASan",  "inherits": ["_msvc", "Development ASan"] },
-           { "name": "MSVC Shipping ASan",     "inherits": ["_msvc", "Shipping ASan"] }
+           { "name": "msvc-debug",            "displayName": "MSVC Debug",            "inherits": ["_msvc", "debug"] },
+           { "name": "msvc-development",      "displayName": "MSVC Development",      "inherits": ["_msvc", "development"] },
+           { "name": "msvc-shipping",         "displayName": "MSVC Shipping",         "inherits": ["_msvc", "shipping"] },
+           { "name": "msvc-debug-asan",       "displayName": "MSVC Debug ASan",       "inherits": ["_msvc", "debug-asan"] },
+           { "name": "msvc-development-asan", "displayName": "MSVC Development ASan", "inherits": ["_msvc", "development-asan"] },
+           { "name": "msvc-shipping-asan",    "displayName": "MSVC Shipping ASan",    "inherits": ["_msvc", "shipping-asan"] }
        ]
    }
    ```
    Each named variant gets its own `build/<name>/` via the inherited `${presetName}` binaryDir.
-4. **CLI override** — `cmake --preset Debug -DCMAKE_C_COMPILER=clang-cl -DCMAKE_CXX_COMPILER=clang-cl`.
+4. **CLI override** — `cmake --preset debug -DCMAKE_C_COMPILER=clang-cl -DCMAKE_CXX_COMPILER=clang-cl`.
 
 ### Usage
 
 ```bash
-# Configure (each preset gets its own build/<name>/ dir; quote names with spaces):
-cmake --preset Debug
-cmake --preset "Development ASan"
+# Configure (each preset gets its own build/<name>/ dir):
+cmake --preset debug
+cmake --preset development-asan
 
 # Build (single-config — no --preset for build; just point ninja at the build dir):
-cmake --build build/Debug
-cmake --build build/Debug --target chapter01_glfw
-cmake --build "build/Development ASan" --target chapter02_swapchain
+cmake --build build/debug
+cmake --build build/debug --target chapter01_glfw
+cmake --build build/development-asan --target chapter02_swapchain
 
 # Discover:
 cmake --list-presets configure
@@ -73,14 +73,17 @@ For one-off configures bypassing presets entirely, `cmake -B <dir> -G Ninja -DCM
 ## Architecture
 
 - `src/chapterNN/<topic>/` — each chapter exercise is a self-contained CMake sub-project with its own `CMakeLists.txt` and `main.cxx`
-- `src/common/` — shared sources and C++23 module units (`app/`, `platform/`, `vulkan/`) attached to every chapter executable via `vkgc_attach_common_sources()`; transitional pending extraction into a real `vkgc::common` library
-- `shaders/chapterNN/<topic>/` — GLSL sources consumed by chapter targets at runtime; located via the `COOKBOOK_SHADER_DIR_STRING` compile define carried by `vkgc::config::cookbook_paths`
-- `.cache/` — runtime output for compiled SPIR-V and other generated artifacts; located via `COOKBOOK_CACHE_DIR_STRING` (same source); gitignored
-- Root `CMakeLists.txt` — toolchain-shaping invariants, non-transitive target-property defaults, and `include()`s for the modules below
+- `src/common/` — shared sources, headers, and C++23 module units (`app/`, `config/`, `diagnostic/`, `geometry/`, `io/`, `math/`, `platform/`, `utility/`, `vulkan/`) attached to every chapter executable via `vkgc_attach_common_sources()`; transitional pending extraction into a real `vkgc::common` library
+- `shaders/chapterNN/<topic>/` — shader sources: Slang compiled to SPIR-V at build time by `vkgc_compile_shaders()`, plus the GLSL that `chapter01_glslang` compiles at runtime; located via the `COOKBOOK_SHADER_DIR_STRING` compile define carried by `vkgc::config::cookbook_paths`
+- `assets/chapterNN/<name>/` — runtime model and texture data (chapter03: rubber duck glTF); located via `COOKBOOK_ASSET_DIR_STRING` (same source)
+- `.cache/` — generated output: SPIR-V compiled at build time by `vkgc_compile_shaders()`, pipeline caches, and other artifacts; located via `COOKBOOK_CACHE_DIR_STRING` (same source); gitignored
+- Root `CMakeLists.txt` — user-facing options (`VKGC_ENABLE_ASAN`, `VKGC_ENABLE_UBSAN`), non-transitive target-property defaults, and `include()`s for the modules below
+- `cmake/ToolchainShaping.cmake` — early invariants that must precede any target creation: sanitizer fail-fast guards, MSVC flag and runtime mutations, Clang-MSYS LLD selection
+- `cmake/ProjectVersion.cmake` — sets `COOKBOOK_VULKAN_API_VERSION_*` and generates `config.hxx` from `config/config.hxx.in`
 - `cmake/CompilerDispatch.cmake` — `IS_*` generator-expression aliases (`IS_GCC_POSIX`, `IS_CLANG_POSIX`, `IS_MINGW`, `IS_CLANG_MSYS`, `IS_CLANG_CL`, `IS_MSVC`) consumed by every policy/interface target
 - `cmake/Dependencies.cmake` — `FetchContent_Declare` for all third-party libs
-- `cmake/Policies.cmake` — `vkgc::cxx_runtime`, `vkgc::warnings`, `vkgc::hardening`, `vkgc::no_exceptions`, `vkgc::diagnostics`, `vkgc::platform_quirks` INTERFACE targets
-- `cmake/Interfaces.cmake` — `vkgc::dependencies::*` (vulkan, windowing, math, concurrency, shaders, stdcxx_extras) and `vkgc::config::cookbook_paths` INTERFACE targets
+- `cmake/Policies.cmake` — `vkgc::cxx_runtime`, `vkgc::warnings`, `vkgc::hardening`, `vkgc::no_exceptions`, `vkgc::diagnostics`, `vkgc::sanitizers::address`, `vkgc::sanitizers::undefined`, `vkgc::platform_quirks` INTERFACE targets
+- `cmake/Interfaces.cmake` — `vkgc::dependencies::*` (vulkan, windowing, math, model_loading, concurrency, shaders, stdcxx_extras) and `vkgc::config::cookbook_paths` INTERFACE targets
 - `cmake/ProjectConfig.cmake` — per-chapter helpers `vkgc_configure_chapter_target()` (sets `DEBUG_POSTFIX`) and `vkgc_attach_common_sources()` (attaches common TUs + module units)
 - `cmake/Shaders.cmake` — `vkgc_compile_shaders()`, the standard per-chapter helper compiling Slang sources (relative to `shaders/`) to SPIR-V via the SDK's `slangc` at build time; output mirrors the source tree under `.cache/`, with `-depfile` incremental rebuilds and `shaders/common` auto-included. Slang-only by design — GLSL files belonging to runtime exercises (chapter01/glslang) are not compiled here
 - Chapter `CMakeLists.txt` files are minimal: define the executable, call `vkgc_configure_chapter_target()` and `vkgc_attach_common_sources()` (and `vkgc_compile_shaders()` if the chapter has shaders), then `target_link_libraries` against the `vkgc::*` targets they need
