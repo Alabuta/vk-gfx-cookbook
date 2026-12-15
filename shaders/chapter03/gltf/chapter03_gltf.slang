@@ -3,7 +3,7 @@ struct PerFrameData {
     float4x4 mvp;
     float4x4 normal;
     uint texture_id;
-    uint sampler_id;
+    uint sampler_state_id;
 };
 
 [[vk::push_constant]]
@@ -33,9 +33,10 @@ struct v2p
     float2 uv;
 };
 
-float4 textureBindless2D(uint texture_id, uint sampler_id, float2 uv)
+float4 textureBindless2D(uint texture_id, uint sampler_state_id, float2 uv)
 {
-    return kTextures2D[NonUniformResourceIndex(texture_id)].Sample(kSamplers[NonUniformResourceIndex(sampler_id)], uv);
+    Texture2D texture = kTextures2D[NonUniformResourceIndex(texture_id)];
+    return texture.Sample(kSamplers[NonUniformResourceIndex(sampler_state_id)], uv);
 }
 
 [shader("vertex")]
@@ -44,7 +45,7 @@ v2p main(VSInput input)
     v2p output;
 
     output.position = mul(per_frame.mvp, float4(input.position, 1.));
-    output.normal = normalize(mul((float3x3)per_frame.normal, input.normal));
+    output.normal = normalize(mul(float3x3(per_frame.normal), input.normal));
     output.color = input.color;
     output.uv = input.uv;
 
@@ -56,10 +57,10 @@ float4 main(v2p input) : SV_Target
 {
     // Simple headlight: Lambert term against a fixed view-space direction, with a small
     // ambient floor so back-facing detail stays readable. Modulated by the glTF vertex color.
-    const float3 light_dir = normalize(float3(0.3, 0.6, 1.0));
+    const float3 light_dir = normalize(float3(.3, .6, 1.));
     float ndotl = max(dot(normalize(input.normal), light_dir), 0.);
-    float lighting = 0.2 + 0.8 * ndotl;
+    float lighting = .2 + .8 * ndotl;
 
-    float4 color = textureBindless2D(per_frame.texture_id, per_frame.sampler_id, input.uv);
+    float4 color = textureBindless2D(per_frame.texture_id, per_frame.sampler_state_id, input.uv);
     return float4(color.rgb * lighting, color.a);
 }

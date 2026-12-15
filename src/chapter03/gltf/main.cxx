@@ -80,7 +80,7 @@ namespace
 
         std::string const path_str = gltf_path.string();
 
-        cgltf_options options{};
+        cgltf_options const options{};
         cgltf_data* data{nullptr};
 
         if (cgltf_parse_file(&options, path_str.c_str(), &data) != cgltf_result_success)
@@ -711,7 +711,7 @@ static bool run_app(
         glm::mat4 mvp{};
         glm::mat4 normal{};
         std::uint32_t texture_id{0};
-        std::uint32_t sampler_id{0};
+        std::uint32_t sampler_state_id{0};
     };
 
     VkPushConstantRange constexpr push_constant_range{
@@ -1101,7 +1101,7 @@ static bool run_app(
             .mvp{proj * view * model},
             .normal{normal},
             .texture_id{0},
-            .sampler_id{0}
+            .sampler_state_id{0}
         };
 
         // Begin render loop
