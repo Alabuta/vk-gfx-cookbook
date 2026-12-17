@@ -6,7 +6,7 @@ Hands-on implementations following **"Vulkan 3D Graphics Rendering Cookbook — 
 
 | # | Chapter | Key Topics | Status |
 |---|---------|------------|--------|
-| 1 | Establishing a Build Environment | CMake, GLFW, Taskflow, GLSLang, BC7 compression | WIP (BC7 pending) |
+| 1 | Establishing a Build Environment | CMake, GLFW, Taskflow, GLSLang, BC7 compression | Done |
 | 2 | Getting Started with Vulkan | Swapchain, HelloTriangle, GLM | Done |
 | 3 | Working with Vulkan Objects | Assimp, STB image loading, buffers, textures | WIP (cgltf instead of Assimp) |
 | 4 | Adding User Interaction and Productivity Tools | ImGui, Tracy profiler, FPS counter, cubemap, camera | — |
@@ -23,6 +23,7 @@ Hands-on implementations following **"Vulkan 3D Graphics Rendering Cookbook — 
 - C++23 compiler (MSVC 19.40+, GCC 14+, or Clang 18+)
 - [CMake 3.30+](https://cmake.org/download/)
 - [Ninja](https://ninja-build.org/) (the generator all presets use)
+- [Git](https://git-scm.com/) (on Windows, Git for Windows: KTX-Software needs its bundled bash)
 - [Vulkan SDK](https://vulkan.lunarg.com/) 1.4+ (also provides the Slang compiler)
 - Linux only: X11 development libraries (`libx11-dev`, `libxrandr-dev`, etc.) and at least one Vulkan WSI backend (`libwayland-dev` or `libxcb1-dev`)
 
@@ -64,7 +65,7 @@ vk-gfx-cookbook/
         chapter02/          # Slang sources compiled at build time
         chapter03/          # Slang sources compiled at build time
     src/
-        chapter01/          # glfw, taskflow, glslang
+        chapter01/          # glfw, taskflow, glslang, bc7_compression
         chapter02/          # swapchain, hello_triangle, glm
         chapter03/          # gltf
         common/             # Sources and C++23 modules shared by all chapters
@@ -96,7 +97,8 @@ Only the Vulkan SDK (which also ships Slang) and the Linux system libraries list
 | sigslot | 1.2.2 | Signals and slots |
 | glslang | 16.2.0 | GLSL to SPIR-V compiler library |
 | cgltf | 1.15 | glTF 2.0 loading |
-| stb | pinned commit | Image loading (`stb_image.h`) |
+| stb | pinned commit | Image loading (`stb_image.h`) and resizing (`stb_image_resize2.h`) |
+| KTX-Software | 4.4.2 | BC7 compression (Basis Universal) and KTX texture files |
 
 Additional dependencies will be added as chapters progress (ImGui, Tracy, MeshOptimizer, etc.).
 

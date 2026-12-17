@@ -226,4 +226,68 @@ FetchContent_Declare(
         SOURCE_SUBDIR  do-not-build
 )
 
+# === KTX-Software === (KTX texture containers plus the Basis Universal encoder/transcoder; produces `ktx`)
+# Only libktx is built: the tools, tests and GL/Vulkan uploaders are off. Upstream's configure needs
+# bash (Git for Windows ships it) to generate the library's version header.
+#
+# ASTCENC_*: libktx always builds the ASTC encoder, which the BC7 path never calls. The scalar build avoids
+# random crashes of its SIMD variants in MinGW Debug builds, and WERROR (ON upstream) would let a newer
+# compiler's warnings break this build.
+#
+# GIT_CONFIG blanks the Git LFS filter for this clone only: the LFS files are test images and prebuilt
+# binaries that are never read here, and without git-lfs's filter they stay small text pointers.
+# GIT_SUBMODULES "" skips the only submodule, the conformance test suite, which doubles the download.
+#
+# No FIND_PACKAGE_ARGS: the installed `KtxConfig.cmake` exports `KTX::ktx`, so a successful system find
+# would break the bare-name link line in vkgc::dependencies::texture_compression.
+set(KTX_FEATURE_TOOLS OFF CACHE BOOL "" FORCE)
+set(KTX_FEATURE_TESTS OFF CACHE BOOL "" FORCE)
+set(KTX_FEATURE_GL_UPLOAD OFF CACHE BOOL "" FORCE)
+set(KTX_FEATURE_VK_UPLOAD OFF CACHE BOOL "" FORCE)
+set(ASTCENC_ISA_NONE ON CACHE BOOL "" FORCE)
+set(ASTCENC_WERROR OFF CACHE BOOL "" FORCE)
+FetchContent_Declare(
+        ktx
+        GIT_REPOSITORY https://github.com/KhronosGroup/KTX-Software.git
+        GIT_TAG        v4.4.2
+        GIT_SHALLOW    TRUE
+        GIT_SUBMODULES ""
+        GIT_CONFIG     filter.lfs.smudge= filter.lfs.process= filter.lfs.required=false
+        EXCLUDE_FROM_ALL
+        SYSTEM
+)
+
 FetchContent_MakeAvailable(volk glm glfw taskflow glslang VulkanMemoryAllocator sigslot cgltf stb)
+
+# KTX-Software defaults to a shared library (its DLL would land away from the chapter executables) and
+# pulls in CTest's dashboard targets. Both switches have project-wide names, so they are overridden in a
+# block() scope that covers this one dependency instead of being forced into the cache.
+block (PROPAGATE ktx_SOURCE_DIR)
+    set(BUILD_SHARED_LIBS OFF)
+    set(BUILD_TESTING OFF)
+    FetchContent_MakeAvailable(ktx)
+endblock ()
+
+# libktx also passes c_std_11 on to its consumers. The root project enables only CXX, so CMake knows no C
+# features in the chapters' scope and fails the generate step; the chapters have no C sources that need it.
+set_property(TARGET ktx PROPERTY INTERFACE_COMPILE_FEATURES cxx_std_11)
+
+# ktx.h types stream offsets as off_t, which is 32-bit on MinGW by default, while the KTX writers store
+# 64-bit positions through it and assert on the result (KhronosGroup/KTX-Software#1263, not fixed in
+# v4.4.2). PUBLIC because the type is part of the ktxStream interface.
+if (MINGW)
+    target_compile_definitions(ktx PUBLIC _FILE_OFFSET_BITS=64)
+endif ()
+
+# libktx publicly defines _DEBUG in Debug, which selects the debug CRT. ASan builds are pinned to the release
+# CRT (cmake/ToolchainShaping.cmake), where that define breaks the link, so it is dropped there.
+if (MSVC AND VKGC_ENABLE_ASAN)
+    foreach (_vkgc_property IN ITEMS COMPILE_DEFINITIONS INTERFACE_COMPILE_DEFINITIONS)
+        get_target_property(_vkgc_definitions ktx ${_vkgc_property})
+        string(REPLACE [[$<$<CONFIG:Debug>:_DEBUG;DEBUG>]] "" _vkgc_definitions "${_vkgc_definitions}")
+        list(REMOVE_ITEM _vkgc_definitions "")
+        set_property(TARGET ktx PROPERTY ${_vkgc_property} "${_vkgc_definitions}")
+    endforeach ()
+
+    unset(_vkgc_definitions)
+endif ()

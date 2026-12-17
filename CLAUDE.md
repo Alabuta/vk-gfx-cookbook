@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-Implementations following **"Vulkan 3D Graphics Rendering Cookbook — Second Edition"** (Kosarevsky, Medvedev, Latypov; Packt 2025). Organized as progressive chapters teaching Vulkan concepts. Written in modern C++23. Chapters 1–3 are implemented, except chapter 1's BC7 compression, and chapter 3 is still being refined; chapters 4–11 are not started.
+Implementations following **"Vulkan 3D Graphics Rendering Cookbook — Second Edition"** (Kosarevsky, Medvedev, Latypov; Packt 2025). Organized as progressive chapters teaching Vulkan concepts. Written in modern C++23. Chapters 1–3 are implemented, and chapter 3 is still being refined; chapters 4–11 are not started.
 
 ### Book Chapters
 
@@ -83,7 +83,7 @@ For one-off configures bypassing presets entirely, `cmake -B <dir> -G Ninja -DCM
 - `cmake/CompilerDispatch.cmake` — `IS_*` generator-expression aliases (`IS_GCC_POSIX`, `IS_CLANG_POSIX`, `IS_MINGW`, `IS_CLANG_MSYS`, `IS_CLANG_CL`, `IS_MSVC`) consumed by every policy/interface target
 - `cmake/Dependencies.cmake` — `FetchContent_Declare` for all third-party libs
 - `cmake/Policies.cmake` — `vkgc::cxx_runtime`, `vkgc::warnings`, `vkgc::hardening`, `vkgc::no_exceptions`, `vkgc::diagnostics`, `vkgc::sanitizers::address`, `vkgc::sanitizers::undefined`, `vkgc::platform_quirks` INTERFACE targets
-- `cmake/Interfaces.cmake` — `vkgc::dependencies::*` (vulkan, windowing, math, model_loading, concurrency, shaders, stdcxx_extras) and `vkgc::config::cookbook_paths` INTERFACE targets
+- `cmake/Interfaces.cmake` — `vkgc::dependencies::*` (vulkan, windowing, math, model_loading, texture_compression, concurrency, shaders, stdcxx_extras) and `vkgc::config::cookbook_paths` INTERFACE targets
 - `cmake/ProjectConfig.cmake` — per-chapter helpers `vkgc_configure_chapter_target()` (sets `DEBUG_POSTFIX`) and `vkgc_attach_common_sources()` (attaches common TUs + module units)
 - `cmake/Shaders.cmake` — `vkgc_compile_shaders()`, the standard per-chapter helper compiling Slang sources (relative to `shaders/`) to SPIR-V via the SDK's `slangc` at build time; output mirrors the source tree under `.cache/`, with `-depfile` incremental rebuilds and `shaders/common` auto-included. Slang-only by design — GLSL files belonging to runtime exercises (chapter01/glslang) are not compiled here
 - Chapter `CMakeLists.txt` files are minimal: define the executable, call `vkgc_configure_chapter_target()` and `vkgc_attach_common_sources()` (and `vkgc_compile_shaders()` if the chapter has shaders), then `target_link_libraries` against the `vkgc::*` targets they need
@@ -102,7 +102,8 @@ For one-off configures bypassing presets entirely, `cmake -B <dir> -G Ninja -DCM
 | glslang | 16.2.0 | FetchContent (GitHub) — `ENABLE_OPT=OFF` to skip the SPIRV-Tools bootstrap |
 | Slang | bundled | Vulkan SDK — located by hand (FindVulkan has no `slang` component), wrapped in imported `Slang::Slang` |
 | cgltf | v1.15 | FetchContent (GitHub) — header-only glTF 2.0 loader; `SOURCE_SUBDIR` skips its build, exposed via `vkgc::dependencies::model_loading` |
-| stb | pinned commit | FetchContent (GitHub) — header-only `stb_image.h`; no upstream tags, pinned to a master SHA (no `GIT_SHALLOW`), exposed via `vkgc::dependencies::model_loading` |
+| stb | pinned commit | FetchContent (GitHub) — header-only `stb_image.h` / `stb_image_resize2.h`; no upstream tags, pinned to a master SHA (no `GIT_SHALLOW`), exposed via `vkgc::dependencies::model_loading` and `vkgc::dependencies::texture_compression` |
+| KTX-Software | v4.4.2 | FetchContent (GitHub) — static `ktx` only (tools, tests and uploaders off), Git LFS filter disabled for the clone, configure needs bash; exposed via `vkgc::dependencies::texture_compression` |
 | X11 | system | Required on Linux only |
 
 ## Compiler Configuration

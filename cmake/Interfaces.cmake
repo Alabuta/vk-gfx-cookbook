@@ -130,6 +130,27 @@ target_include_directories(vkgc_dependencies_model_loading SYSTEM
 )
 
 
+# === vkgc::dependencies::texture_compression ===
+# Image file to compressed texture: stb decodes (stb_image.h) and builds mips (stb_image_resize2.h), libktx
+# (ktx.h) encodes with Basis Universal, transcodes to BC7 and writes the KTX file.
+# The KTX source root is exposed for <lib/gl_format.h>, an internal header that KTX1 output needs for its GL
+# format enums. Include it after the Vulkan headers: it brings its own VkFormat unless vulkan_core.h came first.
+
+add_library(vkgc_dependencies_texture_compression INTERFACE)
+add_library(vkgc::dependencies::texture_compression ALIAS vkgc_dependencies_texture_compression)
+
+target_link_libraries(vkgc_dependencies_texture_compression
+    INTERFACE
+        ktx
+)
+
+target_include_directories(vkgc_dependencies_texture_compression SYSTEM
+    INTERFACE
+        ${ktx_SOURCE_DIR}
+        ${stb_SOURCE_DIR}
+)
+
+
 # === vkgc::dependencies::concurrency ===
 # Signal/slot library (Pal::Sigslot) and task-graph runtime (Taskflow). Grouped as concurrency
 # primitives — chapters that use one tend to need the other.
