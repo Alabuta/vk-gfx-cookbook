@@ -2,11 +2,22 @@
 #
 # `vkgc_configure_chapter_target` sets non-transitive target properties that INTERFACE libraries
 # can't carry and that executables don't inherit from CMAKE_* variables (e.g. DEBUG_POSTFIX, which
-# CMAKE_<CONFIG>_POSTFIX only initializes on non-executable targets).
+# CMAKE_<CONFIG>_POSTFIX only initializes on non-executable targets), and installs the executable
+# through `vkgc_install_chapter_target`.
 #
 # `vkgc_attach_common_sources` is transitional: Phase A attaches the shared src/common/ sources to
 # each chapter executable as TUs; Phase B extracts them to a vkgc::common OBJECT/STATIC library,
 # turning call sites into `target_link_libraries(<target> PRIVATE vkgc::common)`.
+
+include(GNUInstallDirs)
+
+# Post-build installs report only the files they actually copy.
+set(CMAKE_INSTALL_MESSAGE LAZY)
+
+# Before CMP0207 (CMake 4.3) resolved paths mix both separators, which the DLL filters can't rely on.
+if (WIN32 AND NOT POLICY CMP0207)
+    message(WARNING "vkgc: installing runtime DLLs needs CMake 4.3+; installs will skip them")
+endif ()
 
 # Standalone-binary support: clang64/libc++ links libc++.dll dynamically, so a binary launched
 # outside a CLANG64 shell can't find it. Locate the runtime DLL next to the compiler so
@@ -51,6 +62,49 @@ function(vkgc_configure_chapter_target TARGET_NAME)
                 COMMENT "Staging libc++.dll next to ${TARGET_NAME}"
                 VERBATIM)
     endif ()
+
+    vkgc_install_chapter_target(${TARGET_NAME})
+
+endfunction()
+
+# Installs the executable as component <TARGET_NAME> together with the DLLs it imports, and reruns
+# that install after every link so the installed copy stays current. The DLL search covers the
+# executable's directory, system32 and the compiler's directory, never PATH; system DLLs are skipped.
+function(vkgc_install_chapter_target TARGET_NAME)
+
+    if (WIN32 AND POLICY CMP0207)
+        get_filename_component(search_dirs "${CMAKE_CXX_COMPILER}" DIRECTORY)
+
+        # clang-cl keeps its ASan runtime DLL with compiler-rt rather than beside the compiler.
+        if (VKGC_CLANG_CL_RESOURCE_DIR)
+            list(APPEND search_dirs "${VKGC_CLANG_CL_RESOURCE_DIR}/lib/windows")
+        endif ()
+
+        install(TARGETS ${TARGET_NAME}
+            RUNTIME_DEPENDENCY_SET ${TARGET_NAME}_runtime_dependencies
+            RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR} COMPONENT ${TARGET_NAME})
+
+        block(SCOPE_FOR POLICIES)
+            cmake_policy(SET CMP0207 NEW)
+
+            install(RUNTIME_DEPENDENCY_SET ${TARGET_NAME}_runtime_dependencies
+                PRE_EXCLUDE_REGEXES "^api-ms-" "^ext-ms-"
+                POST_EXCLUDE_REGEXES "/[Ss]ystem32/"
+                DIRECTORIES ${search_dirs}
+                RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR} COMPONENT ${TARGET_NAME})
+        endblock()
+    else ()
+        install(TARGETS ${TARGET_NAME}
+            RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR} COMPONENT ${TARGET_NAME})
+    endif ()
+
+    add_custom_command(TARGET ${TARGET_NAME} POST_BUILD
+            COMMAND ${CMAKE_COMMAND}
+                    -DVKGC_BUILD_DIR=${CMAKE_BINARY_DIR}
+                    -DVKGC_COMPONENT=${TARGET_NAME}
+                    -P ${CMAKE_CURRENT_FUNCTION_LIST_DIR}/InstallComponent.cmake
+            COMMENT "Installing ${TARGET_NAME}"
+            VERBATIM)
 
 endfunction()
 

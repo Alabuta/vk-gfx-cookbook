@@ -8,9 +8,10 @@
         {
             "name": "_base",
             "hidden": true,
-            "description": "Inheritance base. Single-config Ninja; compiler NOT pinned. binaryDir = build/${presetName} so each inheriting preset gets its own dir. Inherit from this in CMakeUserPresets.json to pin a compiler.",
+            "description": "Inheritance base. Single-config Ninja; compiler NOT pinned. binaryDir = build/${presetName} and installDir = out/install/${presetName} so each inheriting preset gets its own dirs. Inherit from this in CMakeUserPresets.json to pin a compiler.",
             "generator": "Ninja",
-            "binaryDir": "${sourceDir}/build/${presetName}"
+            "binaryDir": "${sourceDir}/build/${presetName}",
+            "installDir": "${sourceDir}/out/install/${presetName}"
         },
         {
             "name": "debug",

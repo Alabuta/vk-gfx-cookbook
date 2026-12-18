@@ -55,6 +55,12 @@ Presets don't pin a compiler: run from a shell with your toolchain on `PATH`, se
 
 ## Running
 
+With MinGW or Clang-MSYS, executables in the build tree import the toolchain's runtime DLLs (`libstdc++-6.dll` and others) and only start with that toolchain on `PATH`. Every time a chapter links, the build also installs it to `out/install/<preset>/bin/` next to those DLLs, copying only what changed; run it from there under Explorer, RenderDoc or Nsight. If an install was skipped (the installed executable was running) or `out/` was deleted, reinstall everything with:
+
+```bash
+cmake --install build/debug
+```
+
 Chapters enable the Vulkan validation layer. Set `VKGC_VALIDATION=0` to turn it off (e.g. under RenderDoc or Nsight) or `VKGC_VALIDATION=1` to force it on. Debug object names and command labels stay available in Debug and Development builds either way.
 
 ## Project Structure

@@ -70,6 +70,8 @@ cmake --list-presets configure
 
 For one-off configures bypassing presets entirely, `cmake -B <dir> -G Ninja -DCMAKE_BUILD_TYPE=Debug [-DVKGC_ENABLE_ASAN=ON] [-DVKGC_ENABLE_UBSAN=ON]` still works.
 
+Each chapter executable is an install component of the same name, together with the non-system DLLs it imports (resolved from the compiler's directory). A post-link step installs it into `out/install/<preset>/bin/` (the presets' `installDir`), copying only changed files; `cmake --install build/<preset>` installs everything. Build-tree MinGW / Clang-MSYS binaries need the toolchain on `PATH`; installed ones don't, which is what RenderDoc, Nsight and Explorer launches need.
+
 At run time, `VKGC_VALIDATION=0|1` overrides the `enable_validation` a chapter passes to `vulkan_context` (read in `instance.cxx`). `VK_EXT_debug_utils` stays enabled whenever `VKGC_DEBUG_VULKAN` is 1, so object names and command labels work without the validation layer.
 
 ## Architecture
@@ -86,7 +88,7 @@ At run time, `VKGC_VALIDATION=0|1` overrides the `enable_validation` a chapter p
 - `cmake/Dependencies.cmake` — `FetchContent_Declare` for all third-party libs
 - `cmake/Policies.cmake` — `vkgc::cxx_runtime`, `vkgc::warnings`, `vkgc::hardening`, `vkgc::no_exceptions`, `vkgc::diagnostics`, `vkgc::sanitizers::address`, `vkgc::sanitizers::undefined`, `vkgc::platform_quirks` INTERFACE targets
 - `cmake/Interfaces.cmake` — `vkgc::dependencies::*` (vulkan, windowing, math, model_loading, texture_compression, concurrency, shaders, stdcxx_extras) and `vkgc::config::cookbook_paths` INTERFACE targets
-- `cmake/ProjectConfig.cmake` — per-chapter helpers `vkgc_configure_chapter_target()` (sets `DEBUG_POSTFIX`) and `vkgc_attach_common_sources()` (attaches common TUs + module units)
+- `cmake/ProjectConfig.cmake` — per-chapter helpers `vkgc_configure_chapter_target()` (sets `DEBUG_POSTFIX`, installs via `vkgc_install_chapter_target()`) and `vkgc_attach_common_sources()` (attaches common TUs + module units); `cmake/InstallComponent.cmake` is the post-link install script, serialized by a lock file
 - `cmake/Shaders.cmake` — `vkgc_compile_shaders()`, the standard per-chapter helper compiling Slang sources (relative to `shaders/`) to SPIR-V via the SDK's `slangc` at build time; output mirrors the source tree under `.cache/`, with `-depfile` incremental rebuilds and `shaders/common` auto-included. Slang-only by design — GLSL files belonging to runtime exercises (chapter01/glslang) are not compiled here
 - Chapter `CMakeLists.txt` files are minimal: define the executable, call `vkgc_configure_chapter_target()` and `vkgc_attach_common_sources()` (and `vkgc_compile_shaders()` if the chapter has shaders), then `target_link_libraries` against the `vkgc::*` targets they need
 
