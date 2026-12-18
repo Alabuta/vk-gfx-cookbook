@@ -9,6 +9,9 @@ struct PerFrameData {
 [[vk::push_constant]]
 PerFrameData per_frame;
 
+[[vk::constant_id(0)]]
+const bool is_wireframe = false;
+
 // Bindless arrays of separate textures and sampler states. Decoupling the two means one
 // sampler serves any number of textures, and changing how a texture is filtered is a
 // different sampler index rather than a new descriptor per texture-sampler pair.
@@ -61,6 +64,8 @@ float4 main(v2p input) : SV_Target
     float ndotl = max(dot(normalize(input.normal), light_dir), 0.);
     float lighting = .2 + .8 * ndotl;
 
-    float4 color = textureBindless2D(per_frame.texture_id, per_frame.sampler_state_id, input.uv);
+    float4 color = is_wireframe
+        ? float4(.47, 1., 0., 1.)
+        : textureBindless2D(per_frame.texture_id, per_frame.sampler_state_id, input.uv);
     return float4(color.rgb * lighting, color.a);
 }

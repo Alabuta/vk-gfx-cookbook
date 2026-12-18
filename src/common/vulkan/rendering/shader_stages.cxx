@@ -20,7 +20,7 @@ namespace vkgc
         char const* const entry_point)
     {
         VKGC_VERIFYF(
-            !shader_code.empty() && (shader_code.size() % sizeof(std::uint32_t) == 0), "invalid byte code buffer size");
+            !shader_code.empty() && shader_code.size() % sizeof(std::uint32_t) == 0, "invalid byte code buffer size");
 
         return inline_shader_stage{
             VkPipelineShaderStageCreateInfo{

@@ -470,10 +470,48 @@ static bool run_app(
         !shader_code.empty() && shader_code.size() % sizeof(std::uint32_t) == 0,
         "invalid byte code buffer size");
 
-    auto const shader_vertex_stage = vkgc::inline_spirv_shader_stage(VK_SHADER_STAGE_VERTEX_BIT, shader_code);
-    auto const shader_fragment_stage = vkgc::inline_spirv_shader_stage(VK_SHADER_STAGE_FRAGMENT_BIT, shader_code);
+    struct specialization_data
+    {
+        VkBool32 enable_wireframe;
+    };
 
-    std::array const shader_stages{shader_vertex_stage.get<0>(), shader_fragment_stage.get<0>()};
+    specialization_data constexpr solid_spec_data{VK_FALSE};
+    specialization_data constexpr wireframe_spec_data{VK_TRUE};
+
+    std::array constexpr specialization_map_entry{
+        VkSpecializationMapEntry{
+            .constantID{0},
+            .offset{offsetof(specialization_data, enable_wireframe)},
+            .size{sizeof(specialization_data::enable_wireframe)}
+        }
+    };
+
+    VkSpecializationInfo const solid_specialization_info{
+        .mapEntryCount{static_cast<std::uint32_t>(std::size(specialization_map_entry))},
+        .pMapEntries{specialization_map_entry.data()},
+        .dataSize{sizeof(solid_spec_data)},
+        .pData{&solid_spec_data}
+    };
+
+    VkSpecializationInfo const wireframe_specialization_info{
+        .mapEntryCount{static_cast<std::uint32_t>(std::size(specialization_map_entry))},
+        .pMapEntries{specialization_map_entry.data()},
+        .dataSize{sizeof(wireframe_spec_data)},
+        .pData{&wireframe_spec_data}
+    };
+
+    auto const shader_vertex_stage = vkgc::inline_spirv_shader_stage(VK_SHADER_STAGE_VERTEX_BIT, shader_code);
+    auto const solid_fragment_stage = vkgc::inline_spirv_shader_stage(
+        VK_SHADER_STAGE_FRAGMENT_BIT,
+        shader_code,
+        &solid_specialization_info);
+    auto const wireframe_fragment_stage = vkgc::inline_spirv_shader_stage(
+        VK_SHADER_STAGE_FRAGMENT_BIT,
+        shader_code,
+        &wireframe_specialization_info);
+
+    std::array const solid_shader_stages{shader_vertex_stage.get<0>(), solid_fragment_stage.get<0>()};
+    std::array const wireframe_shader_stages{shader_vertex_stage.get<0>(), wireframe_fragment_stage.get<0>()};
 
     VkPipelineInputAssemblyStateCreateInfo input_assembly_state{
         .sType{VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO},
@@ -995,7 +1033,7 @@ static bool run_app(
         .blendConstants{}
     };
 
-    VkPipelineRasterizationStateCreateInfo constexpr rasterization_state{
+    VkPipelineRasterizationStateCreateInfo constexpr solid_rasterization_state{
         .sType{VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO},
         .pNext{nullptr},
         .flags{0},
@@ -1010,6 +1048,13 @@ static bool run_app(
         .depthBiasSlopeFactor{0.f},
         .lineWidth{1.f}
     };
+
+    // Reversed-Z: a positive bias pulls the lines towards the camera, ahead of the filled surface.
+    auto wireframe_rasterization_state = solid_rasterization_state;
+    wireframe_rasterization_state.polygonMode = VK_POLYGON_MODE_LINE;
+    wireframe_rasterization_state.depthBiasEnable = VK_TRUE;
+    wireframe_rasterization_state.depthBiasConstantFactor = 1.f;
+    wireframe_rasterization_state.depthBiasSlopeFactor = 1.f;
 
     VkPipelineMultisampleStateCreateInfo multisample_state{
         .sType{VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO},
@@ -1032,17 +1077,17 @@ static bool run_app(
 
     VKGC_VERIFY(pipeline_cache.is_valid());
 
-    VkGraphicsPipelineCreateInfo const pipeline_create_info{
+    VkGraphicsPipelineCreateInfo const solid_pipeline_create_info{
         .sType{VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO},
         .pNext{&pipeline_rendering_create_info},
         .flags{0}, // VK_PIPELINE_CREATE_DISABLE_OPTIMIZATION_BIT
-        .stageCount{static_cast<std::uint32_t>(shader_stages.size())},
-        .pStages{shader_stages.data()},
+        .stageCount{static_cast<std::uint32_t>(solid_shader_stages.size())},
+        .pStages{solid_shader_stages.data()},
         .pVertexInputState{&vertex_input_state},
         .pInputAssemblyState{&input_assembly_state},
         .pTessellationState{nullptr},
         .pViewportState{&viewport_state},
-        .pRasterizationState{&rasterization_state},
+        .pRasterizationState{&solid_rasterization_state},
         .pMultisampleState{&multisample_state},
         .pDepthStencilState{&depth_stencil_state},
         .pColorBlendState{&color_blend_state},
@@ -1054,11 +1099,24 @@ static bool run_app(
         .basePipelineIndex{-1}
     };
 
-    auto const pipeline = vk_object_registry.create_graphics_pipeline(
-        pipeline_create_info,
+    auto const solid_pipeline = vk_object_registry.create_graphics_pipeline(
+        solid_pipeline_create_info,
         pipeline_cache,
-        "gltf pipeline");
-    if (!VKGC_ENSURE(pipeline.is_valid()))
+        "gltf solid pipeline");
+    if (!VKGC_ENSURE(solid_pipeline.is_valid()))
+    {
+        return false;
+    }
+
+    auto wireframe_pipeline_create_info = solid_pipeline_create_info;
+    wireframe_pipeline_create_info.pStages = wireframe_shader_stages.data();
+    wireframe_pipeline_create_info.pRasterizationState = &wireframe_rasterization_state;
+
+    auto const wireframe_pipeline = vk_object_registry.create_graphics_pipeline(
+        wireframe_pipeline_create_info,
+        pipeline_cache,
+        "gltf wireframe pipeline");
+    if (!VKGC_ENSURE(wireframe_pipeline.is_valid()))
     {
         return false;
     }
@@ -1321,13 +1379,13 @@ static bool run_app(
 
         vkgc::begin_debug_label(command_buffer, "Mesh", std::array{1.f, 0.f, 0.f, 1.f});
 
-        auto const pipeline_handle = vk_object_registry.resolve_handle(pipeline);
-        if (!VKGC_ENSURE_VKHANDLE(pipeline_handle))
+        auto const solid_pipeline_handle = vk_object_registry.resolve_handle(solid_pipeline);
+        if (!VKGC_ENSURE_VKHANDLE(solid_pipeline_handle))
         {
             return false;
         }
 
-        vkCmdBindPipeline(command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline_handle);
+        vkCmdBindPipeline(command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS, solid_pipeline_handle);
 
         auto const bindless_descriptor_set_handle =
             vk_object_registry.resolve_handle(bindless_descriptor_sets.front());
@@ -1375,6 +1433,20 @@ static bool run_app(
 
         vkCmdBindIndexBuffer(command_buffer, index_buffer_handle, 0, index_type);
 
+        vkCmdDrawIndexed(command_buffer, index_count, 1, 0, 0, 0);
+
+        vkgc::end_debug_label(command_buffer);
+
+        vkgc::begin_debug_label(command_buffer, "Wireframe", std::array{1.f, .47f, 0.f, 1.f});
+
+        auto const wireframe_pipeline_handle = vk_object_registry.resolve_handle(wireframe_pipeline);
+        if (!VKGC_ENSURE_VKHANDLE(wireframe_pipeline_handle))
+        {
+            return false;
+        }
+
+        // Descriptor set, push constants and buffers stay bound: both pipelines share one layout.
+        vkCmdBindPipeline(command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS, wireframe_pipeline_handle);
         vkCmdDrawIndexed(command_buffer, index_count, 1, 0, 0, 0);
 
         vkgc::end_debug_label(command_buffer);

@@ -8,7 +8,7 @@ Hands-on implementations following **"Vulkan 3D Graphics Rendering Cookbook — 
 |---|---------|------------|--------|
 | 1 | Establishing a Build Environment | CMake, GLFW, Taskflow, GLSLang, BC7 compression | Done |
 | 2 | Getting Started with Vulkan | Swapchain, HelloTriangle, GLM | Done |
-| 3 | Working with Vulkan Objects | Assimp, STB image loading, buffers, textures | WIP (cgltf instead of Assimp) |
+| 3 | Working with Vulkan Objects | Assimp, STB image loading, buffers, textures | Done (cgltf instead of Assimp) |
 | 4 | Adding User Interaction and Productivity Tools | ImGui, Tracy profiler, FPS counter, cubemap, camera | — |
 | 5 | Working with Geometry Data | MeshOptimizer, vertex pulling, instanced meshes, tessellation, compute | — |
 | 6 | PBR Using glTF 2.0 Shading Model | Unlit, BRDF LUT, environment filtering, metallic-roughness, specular-glossiness | — |

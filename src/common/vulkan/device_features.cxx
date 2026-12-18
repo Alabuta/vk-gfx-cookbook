@@ -23,7 +23,7 @@ namespace
         &VkPhysicalDeviceFeatures::multiDrawIndirect,
         &VkPhysicalDeviceFeatures::drawIndirectFirstInstance,
         &VkPhysicalDeviceFeatures::depthClamp,
-        // &VkPhysicalDeviceFeatures::fillModeNonSolid
+        &VkPhysicalDeviceFeatures::fillModeNonSolid,
         &VkPhysicalDeviceFeatures::samplerAnisotropy,
         &VkPhysicalDeviceFeatures::shaderUniformBufferArrayDynamicIndexing,
         &VkPhysicalDeviceFeatures::shaderSampledImageArrayDynamicIndexing,
