@@ -74,6 +74,9 @@ function(vkgc_attach_common_sources TARGET_NAME)
             # app
             ${COMMON_DIR}/app/bootstrap.cxx
 
+            # diagnostic
+            ${COMMON_DIR}/diagnostic/assert.cxx
+
             # io
             ${COMMON_DIR}/io/file_io.cxx
 

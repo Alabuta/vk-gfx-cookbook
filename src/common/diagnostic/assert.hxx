@@ -62,6 +62,9 @@ namespace vkgc::assert_detail
     {
         detail::emit("Ensure", log_category, expression, message, location);
     }
+
+    [[nodiscard]]
+    bool is_debugger_present() noexcept;
 }
 
 #ifndef __has_builtin
@@ -70,22 +73,25 @@ namespace vkgc::assert_detail
 
 #if defined(__cpp_lib_debugging)
     import <debugging>;
-    #define VKGC_DEBUG_BREAK() std::breakpoint()
+    #define VKGC_DEBUG_TRAP() std::breakpoint()
 #elif __has_builtin(__builtin_debugtrap)
-    #define VKGC_DEBUG_BREAK() __builtin_debugtrap()
+    #define VKGC_DEBUG_TRAP() __builtin_debugtrap()
 #elif defined(_MSC_VER)
-    #define VKGC_DEBUG_BREAK() __debugbreak()
+    #define VKGC_DEBUG_TRAP() __debugbreak()
 #elif defined(__GNUC__) || defined(__clang__)
     #if defined(__aarch64__)
-        #define VKGC_DEBUG_BREAK() __builtin_trap()
+        #define VKGC_DEBUG_TRAP() __builtin_trap()
     #elif defined(__i386__) || defined(__x86_64__)
-        #define VKGC_DEBUG_BREAK() (__extension__ ({ __asm__ volatile("int $0x03"); }))
+        #define VKGC_DEBUG_TRAP() (__extension__ ({ __asm__ volatile("int $0x03"); }))
     #else
-        #define VKGC_DEBUG_BREAK() __builtin_trap()
+        #define VKGC_DEBUG_TRAP() __builtin_trap()
     #endif
 #else
     #error Unsupported compiler
 #endif
+
+// Without a debugger the trap kills the process, making ENSURE and validation errors fatal.
+#define VKGC_DEBUG_BREAK() (::vkgc::assert_detail::is_debugger_present() ? VKGC_DEBUG_TRAP() : void())
 
 #define VKGC_BREAK_AND_FAIL() do { VKGC_DEBUG_BREAK(); std::abort(); } while (0)
 
