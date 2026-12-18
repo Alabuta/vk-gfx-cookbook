@@ -1,0 +1,12 @@
+module;
+
+#include <string>
+
+export module vkgc.environment;
+
+export namespace vkgc
+{
+    // Unset and empty variables both read as an empty string.
+    [[nodiscard]]
+    std::string read_environment_variable(char const* name);
+}

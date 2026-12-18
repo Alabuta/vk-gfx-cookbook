@@ -70,6 +70,8 @@ cmake --list-presets configure
 
 For one-off configures bypassing presets entirely, `cmake -B <dir> -G Ninja -DCMAKE_BUILD_TYPE=Debug [-DVKGC_ENABLE_ASAN=ON] [-DVKGC_ENABLE_UBSAN=ON]` still works.
 
+At run time, `VKGC_VALIDATION=0|1` overrides the `enable_validation` a chapter passes to `vulkan_context` (read in `instance.cxx`). `VK_EXT_debug_utils` stays enabled whenever `VKGC_DEBUG_VULKAN` is 1, so object names and command labels work without the validation layer.
+
 ## Architecture
 
 - `src/chapterNN/<topic>/` — each chapter exercise is a self-contained CMake sub-project with its own `CMakeLists.txt` and `main.cxx`

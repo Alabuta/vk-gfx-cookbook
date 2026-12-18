@@ -6,6 +6,7 @@ module;
 #include <cstring>
 #include <print>
 #include <ranges>
+#include <string>
 #include <vector>
 
 #include <volk.h>
@@ -17,6 +18,7 @@ module;
 
 module vkgc.vulkan_instance;
 
+import vkgc.environment;
 
 namespace
 {
@@ -116,6 +118,25 @@ namespace
         .pfnUserCallback{debug_utils_messenger_callback},
         .pUserData{nullptr}
     };
+
+    // VKGC_VALIDATION=0|1 overrides what the application requested.
+    [[nodiscard]]
+    bool resolve_validation(bool const requested)
+    {
+        auto const setting = vkgc::read_environment_variable("VKGC_VALIDATION");
+        if (setting.empty())
+        {
+            return requested;
+        }
+
+        if (setting == "0" || setting == "1")
+        {
+            return setting == "1";
+        }
+
+        std::println(stderr, "[Vulkan] : Warning : ignoring VKGC_VALIDATION='{}', expected 0 or 1", setting);
+        return requested;
+    }
 }
 
 namespace vkgc
@@ -139,13 +160,19 @@ namespace vkgc
             }
         }
 
+        auto const enable_validation = resolve_validation(info.enable_validation);
+
         // extensions/validation_layers name pointers alias info.extensions/validation_layers; do not mutate before vkCreate
         std::vector<char const*> extensions;
         std::vector<char const*> validation_layers;
 
-        if (info.enable_validation)
+        if (enable_validation || VKGC_DEBUG_VULKAN == 1)
         {
             extensions.push_back(VK_EXT_DEBUG_UTILS_EXTENSION_NAME);
+        }
+
+        if (enable_validation)
+        {
             validation_layers.push_back("VK_LAYER_KHRONOS_validation");
         }
 
@@ -185,7 +212,7 @@ namespace vkgc
 
         VkInstanceCreateInfo const create_info{
             .sType{VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO},
-            .pNext{info.enable_validation ? &kDebugUtilsMessengerCreateInfo : nullptr},
+            .pNext{enable_validation ? &kDebugUtilsMessengerCreateInfo : nullptr},
             .flags{0},
             .pApplicationInfo{&kApplicationInfo},
             .enabledLayerCount{static_cast<std::uint32_t>(validation_layers.size())},
@@ -198,7 +225,7 @@ namespace vkgc
 
         volkLoadInstance(handle_);
 
-        if (info.enable_validation)
+        if (enable_validation)
         {
             if (!VKGC_ENSURE_VKSUCCESS(vkCreateDebugUtilsMessengerEXT(
                     handle_,

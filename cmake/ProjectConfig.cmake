@@ -81,6 +81,7 @@ function(vkgc_attach_common_sources TARGET_NAME)
             ${COMMON_DIR}/io/file_io.cxx
 
             # platform
+            ${COMMON_DIR}/platform/environment.cxx
             ${COMMON_DIR}/platform/window.cxx
 
             # vulkan core
@@ -133,6 +134,7 @@ function(vkgc_attach_common_sources TARGET_NAME)
                     ${COMMON_DIR}/io/file_io.cxxm
 
                     # platform
+                    ${COMMON_DIR}/platform/environment.cxxm
                     ${COMMON_DIR}/platform/window.cxxm
 
                     # utility

@@ -53,6 +53,10 @@ Each preset also has `-asan` and `-ubsan` variants (e.g. `debug-asan`). ASan on 
 
 Presets don't pin a compiler: run from a shell with your toolchain on `PATH`, set `CC` / `CXX`, or pin one in a local `CMakeUserPresets.json`.
 
+## Running
+
+Chapters enable the Vulkan validation layer. Set `VKGC_VALIDATION=0` to turn it off (e.g. under RenderDoc or Nsight) or `VKGC_VALIDATION=1` to force it on. Debug object names and command labels stay available in Debug and Development builds either way.
+
 ## Project Structure
 
 ```
