@@ -373,15 +373,19 @@ static bool run_app(
             .pNext{nullptr},
             .flags{VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT | VK_COMMAND_POOL_CREATE_TRANSIENT_BIT},
             .queueFamilyIndex{vk_context.device().main_queue_family_index()}
-        }
+        },
+        "gltf main queue command pool"
     );
     if (!VKGC_ENSURE(main_queue_command_pool.is_valid()))
     {
         return false;
     }
 
-    auto const command_buffers =
-        vk_object_registry.allocate_command_buffers(main_queue_command_pool, vkgc::kFramesInFlight, true);
+    auto const command_buffers = vk_object_registry.allocate_command_buffers(
+        main_queue_command_pool,
+        vkgc::kFramesInFlight,
+        true,
+        "gltf frame command buffer");
     if (!VKGC_ENSURE(!command_buffers.empty()))
     {
         return false;
@@ -618,7 +622,8 @@ static bool run_app(
 
             auto const record_texture_upload = [&](VkCommandBuffer command_buffer)
             {
-                vkgc::begin_debug_label(command_buffer, "Upload base color texture", std::array{0.f, 0.f, 1.f, 1.f});
+                vkgc::begin_debug_label(
+                    command_buffer, "Upload base color texture", vkgc::debug_label_color::kTransfer);
 
                 {
                     // Fresh image, so nothing to wait on: no source stage or access, just the
@@ -714,13 +719,13 @@ static bool run_app(
     auto const vertex_data = std::as_bytes(std::span{mesh.vertices});
     auto const index_data = std::as_bytes(std::span{mesh.indices});
 
-    auto const vertex_buffer = vkgc::create_vertex_buffer(vk_object_registry, vertex_data.size());
+    auto const vertex_buffer = vkgc::create_vertex_buffer(vk_object_registry, vertex_data.size(), "gltf vertex buffer");
     if (!vertex_buffer.is_valid())
     {
         return false;
     }
 
-    auto const index_buffer = vkgc::create_index_buffer(vk_object_registry, index_data.size());
+    auto const index_buffer = vkgc::create_index_buffer(vk_object_registry, index_data.size(), "gltf index buffer");
     if (!index_buffer.is_valid())
     {
         return false;
@@ -1277,6 +1282,9 @@ static bool run_app(
         auto const swapchain_aspect = vkgc::format_to_image_aspect(presenter.surface_format().format);
 
         {
+            vkgc::begin_debug_label(
+                command_buffer, "Transition attachments for rendering", vkgc::debug_label_color::kBarrier);
+
             // Both attachments enter the frame from UNDEFINED: the swapchain image because its
             // previous contents were presented and are not read back, the depth image because the
             // pass clears it. The source halves still name the stage each image was last used in,
@@ -1306,6 +1314,8 @@ static bool run_app(
 
             auto const dependency_info = vkgc::image_barrier_dependency_info(images_transition_barriers);
             vkCmdPipelineBarrier2(command_buffer, &dependency_info);
+
+            vkgc::end_debug_label(command_buffer);
         }
 
         auto const swapchain_image_view_handle =
@@ -1361,7 +1371,8 @@ static bool run_app(
             .pDepthAttachment{&depth_attachment_info},
             .pStencilAttachment{nullptr}
         };
-        vkgc::begin_debug_label(command_buffer, "Main pass", std::array{0.f, 1.f, 0.f, 1.f});
+
+        vkgc::begin_debug_label(command_buffer, "Main pass", vkgc::debug_label_color::kPass);
         vkCmdBeginRendering(command_buffer, &rendering_info);
 
         VkViewport const viewport{
@@ -1377,7 +1388,55 @@ static bool run_app(
         VkRect2D const scissor{.offset{0, 0}, .extent{render_extent.width, render_extent.height}};
         vkCmdSetScissor(command_buffer, 0, 1, &scissor);
 
-        vkgc::begin_debug_label(command_buffer, "Mesh", std::array{1.f, 0.f, 0.f, 1.f});
+        {
+            vkgc::begin_debug_label(command_buffer, "Bind draw state", vkgc::debug_label_color::kSetup);
+
+            auto const vertex_buffer_handle = vk_object_registry.resolve_handle(vertex_buffer);
+            if (!VKGC_ENSURE_VKHANDLE(vertex_buffer_handle))
+            {
+                return false;
+            }
+
+            VkDeviceSize buffer_offset{0};
+            vkCmdBindVertexBuffers(command_buffer, 0, 1, &vertex_buffer_handle, &buffer_offset);
+
+            auto const index_buffer_handle = vk_object_registry.resolve_handle(index_buffer);
+            if (!VKGC_ENSURE_VKHANDLE(index_buffer_handle))
+            {
+                return false;
+            }
+
+            vkCmdBindIndexBuffer(command_buffer, index_buffer_handle, 0, index_type);
+
+            auto const bindless_descriptor_set_handle =
+                vk_object_registry.resolve_handle(bindless_descriptor_sets.front());
+            if (!VKGC_ENSURE_VKHANDLE(bindless_descriptor_set_handle))
+            {
+                return false;
+            }
+
+            vkCmdBindDescriptorSets(
+                command_buffer,
+                VK_PIPELINE_BIND_POINT_GRAPHICS,
+                vk_object_registry.resolve_handle(pipeline_layout),
+                0,
+                1,
+                &bindless_descriptor_set_handle,
+                0,
+                nullptr);
+
+            vkCmdPushConstants(
+                command_buffer,
+                vk_object_registry.resolve_handle(pipeline_layout),
+                VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,
+                0,
+                sizeof(shader_data),
+                &shader_data);
+
+            vkgc::end_debug_label(command_buffer);
+        }
+
+        vkgc::begin_debug_label(command_buffer, "Draw mesh", vkgc::debug_label_color::kDraw);
 
         auto const solid_pipeline_handle = vk_object_registry.resolve_handle(solid_pipeline);
         if (!VKGC_ENSURE_VKHANDLE(solid_pipeline_handle))
@@ -1387,57 +1446,12 @@ static bool run_app(
 
         vkCmdBindPipeline(command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS, solid_pipeline_handle);
 
-        auto const bindless_descriptor_set_handle =
-            vk_object_registry.resolve_handle(bindless_descriptor_sets.front());
-        if (!VKGC_ENSURE_VKHANDLE(bindless_descriptor_set_handle))
-        {
-            return false;
-        }
-
-        vkCmdBindDescriptorSets(
-            command_buffer,
-            VK_PIPELINE_BIND_POINT_GRAPHICS,
-            vk_object_registry.resolve_handle(pipeline_layout),
-            0,
-            1,
-            &bindless_descriptor_set_handle,
-            0,
-            nullptr);
-
-        // Update shader data
-        vkCmdPushConstants(
-            command_buffer,
-            vk_object_registry.resolve_handle(pipeline_layout),
-            VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,
-            0,
-            sizeof(shader_data),
-            &shader_data);
-
-        // Record command buffer
-
-        VkDeviceSize buffer_offset{0};
-
-        auto const vertex_buffer_handle = vk_object_registry.resolve_handle(vertex_buffer);
-        if (!VKGC_ENSURE_VKHANDLE(vertex_buffer_handle))
-        {
-            return false;
-        }
-
-        vkCmdBindVertexBuffers(command_buffer, 0, 1, &vertex_buffer_handle, &buffer_offset);
-
-        auto const index_buffer_handle = vk_object_registry.resolve_handle(index_buffer);
-        if (!VKGC_ENSURE_VKHANDLE(index_buffer_handle))
-        {
-            return false;
-        }
-
-        vkCmdBindIndexBuffer(command_buffer, index_buffer_handle, 0, index_type);
-
         vkCmdDrawIndexed(command_buffer, index_count, 1, 0, 0, 0);
 
         vkgc::end_debug_label(command_buffer);
 
-        vkgc::begin_debug_label(command_buffer, "Wireframe", std::array{1.f, .47f, 0.f, 1.f});
+        // The wireframe lines' color.
+        vkgc::begin_debug_label(command_buffer, "Draw wireframe overlay", vkgc::debug_label_color::kDraw);
 
         auto const wireframe_pipeline_handle = vk_object_registry.resolve_handle(wireframe_pipeline);
         if (!VKGC_ENSURE_VKHANDLE(wireframe_pipeline_handle))
@@ -1447,6 +1461,7 @@ static bool run_app(
 
         // Descriptor set, push constants and buffers stay bound: both pipelines share one layout.
         vkCmdBindPipeline(command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS, wireframe_pipeline_handle);
+
         vkCmdDrawIndexed(command_buffer, index_count, 1, 0, 0, 0);
 
         vkgc::end_debug_label(command_buffer);
@@ -1455,6 +1470,9 @@ static bool run_app(
         vkgc::end_debug_label(command_buffer);
 
         {
+            vkgc::begin_debug_label(
+                command_buffer, "Transition swapchain image for present", vkgc::debug_label_color::kBarrier);
+
             // Swapchain image transition for following presentation. No destination access: the
             // presentation engine's read is synchronized by the present-wait semaphore, not by
             // this barrier, which only has to make the colour writes visible and change layout.
@@ -1473,6 +1491,8 @@ static bool run_app(
 
             auto const dependency_info = vkgc::image_barrier_dependency_info(to_present);
             vkCmdPipelineBarrier2(command_buffer, &dependency_info);
+
+            vkgc::end_debug_label(command_buffer);
         }
 
         if (!VKGC_ENSUREF_VKSUCCESS(
@@ -1537,10 +1557,17 @@ static bool run_app(
                 .pSignalSemaphoreInfos{signal_semaphores_info.data()}
             };
 
+            auto const main_queue = vk_context.device().main_queue();
+
+            // A queue label: the command buffer has already ended recording.
+            vkgc::begin_queue_debug_label(main_queue, "Submit frame", vkgc::debug_label_color::kSubmit);
+
             VKGC_VERIFYF_VKSUCCESS(
-                vkQueueSubmit2(vk_context.device().main_queue(), 1, &submit_info, VK_NULL_HANDLE),
+                vkQueueSubmit2(main_queue, 1, &submit_info, VK_NULL_HANDLE),
                 "failed to submit [#{}] frame render command buffer",
                 frame_slot_index);
+
+            vkgc::end_queue_debug_label(main_queue);
         }
 
         frame_ring.end_frame();

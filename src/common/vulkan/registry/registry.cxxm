@@ -110,7 +110,8 @@ export namespace vkgc
         std::vector<vk_command_buffer_handle> allocate_command_buffers(
             vk_command_pool_handle pool,
             std::uint32_t count,
-            bool is_primary);
+            bool is_primary,
+            char const* debug_name = "");
 
         [[nodiscard]]
         std::vector<vk_shader_handle> create_shaders(

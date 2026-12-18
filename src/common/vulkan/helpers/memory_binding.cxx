@@ -1,6 +1,5 @@
 module;
 
-#include <array>
 #include <cstring>
 #include <print>
 #include <functional>
@@ -87,7 +86,8 @@ namespace vkgc
         vk_command_pool_handle const command_pool,
         std::function<void(VkCommandBuffer)> const& record_commands)
     {
-        auto const one_time_command_buffers = vk_object_registry.allocate_command_buffers(command_pool, 1, true);
+        auto const one_time_command_buffers =
+            vk_object_registry.allocate_command_buffers(command_pool, 1, true, "one-time command buffer");
         if (!VKGC_ENSURE(!one_time_command_buffers.empty()))
         {
             return false;
@@ -297,7 +297,7 @@ namespace vkgc
 
         auto const record_buffer_copy = [&](VkCommandBuffer command_buffer)
         {
-            begin_debug_label(command_buffer, "Upload buffer", std::array{0.f, 0.f, 1.f, 1.f});
+            begin_debug_label(command_buffer, "Upload buffer", debug_label_color::kTransfer);
 
             VkBufferCopy2 const copy_region{
                 .sType{VK_STRUCTURE_TYPE_BUFFER_COPY_2},

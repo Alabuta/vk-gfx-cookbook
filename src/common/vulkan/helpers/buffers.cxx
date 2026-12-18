@@ -16,7 +16,8 @@ namespace vkgc
     vk_buffer_handle create_host_writable_buffer(
         vulkan_object_registry& vk_object_registry,
         std::size_t const size,
-        VkBufferUsageFlags const usage)
+        VkBufferUsageFlags const usage,
+        char const* const debug_name)
     {
         if (!VKGC_ENSURE(size > 0))
         {
@@ -48,7 +49,7 @@ namespace vkgc
             .priority{0}
         };
 
-        return vk_object_registry.create_memory_bound_buffer(buffer_create_info, buffer_allocation_info);
+        return vk_object_registry.create_memory_bound_buffer(buffer_create_info, buffer_allocation_info, debug_name);
     }
 
     vk_buffer_handle create_staging_buffer(vulkan_object_registry& vk_object_registry, std::size_t const size)
@@ -89,20 +90,28 @@ namespace vkgc
             "staging buffer");
     }
 
-    vk_buffer_handle create_vertex_buffer(vulkan_object_registry& vk_object_registry, std::size_t const size)
+    vk_buffer_handle create_vertex_buffer(
+        vulkan_object_registry& vk_object_registry,
+        std::size_t const size,
+        char const* const debug_name)
     {
         return create_host_writable_buffer(
             vk_object_registry,
             size,
-            VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT);
+            VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT,
+            debug_name);
     }
 
-    vk_buffer_handle create_index_buffer(vulkan_object_registry& vk_object_registry, std::size_t const size)
+    vk_buffer_handle create_index_buffer(
+        vulkan_object_registry& vk_object_registry,
+        std::size_t const size,
+        char const* const debug_name)
     {
         return create_host_writable_buffer(
             vk_object_registry,
             size,
-            VK_BUFFER_USAGE_INDEX_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT);
+            VK_BUFFER_USAGE_INDEX_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT,
+            debug_name);
     }
 
 }

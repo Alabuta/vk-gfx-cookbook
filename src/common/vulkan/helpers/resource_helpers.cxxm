@@ -63,7 +63,8 @@ export namespace vkgc
     vk_buffer_handle create_host_writable_buffer(
         vulkan_object_registry& vk_object_registry,
         std::size_t size,
-        VkBufferUsageFlags usage);
+        VkBufferUsageFlags usage,
+        char const* debug_name = "");
 
     // Creates a host-visible, persistently mapped staging buffer of `size` bytes
     // for use as a transfer source. The caller populates it through the mapping
@@ -75,10 +76,16 @@ export namespace vkgc
     // role, also usable as a transfer destination when the allocation ends up
     // non-mappable. Returns an invalid handle when `size` is zero.
     [[nodiscard]]
-    vk_buffer_handle create_vertex_buffer(vulkan_object_registry& vk_object_registry, std::size_t size);
+    vk_buffer_handle create_vertex_buffer(
+        vulkan_object_registry& vk_object_registry,
+        std::size_t size,
+        char const* debug_name = "");
 
     [[nodiscard]]
-    vk_buffer_handle create_index_buffer(vulkan_object_registry& vk_object_registry, std::size_t size);
+    vk_buffer_handle create_index_buffer(
+        vulkan_object_registry& vk_object_registry,
+        std::size_t size,
+        char const* debug_name = "");
 
     [[nodiscard]]
     bool bind_image_memory(

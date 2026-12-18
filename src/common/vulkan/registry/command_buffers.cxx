@@ -1,6 +1,7 @@
 module;
 
 #include <algorithm>
+#include <bit>
 #include <cstdint>
 #include <print>
 #include <vector>
@@ -36,7 +37,8 @@ namespace vkgc
     std::vector<vk_command_buffer_handle> vulkan_object_registry::allocate_command_buffers(
         vk_command_pool_handle const pool,
         std::uint32_t const count,
-        bool const is_primary)
+        bool const is_primary,
+        char const* const debug_name)
     {
         auto const command_pool_handle = resolve_handle(pool);
         if (!VKGC_ENSURE_VKHANDLE(command_pool_handle))
@@ -68,8 +70,13 @@ namespace vkgc
         std::ranges::transform(
             raw_handles,
             std::back_inserter(handles),
-            [command_pool_handle, is_primary, &vulkan_slot_map](VkCommandBuffer raw_handle)
+            [this, command_pool_handle, is_primary, debug_name, &vulkan_slot_map](VkCommandBuffer raw_handle)
             {
+                device_.set_debug_object_name(
+                    VK_OBJECT_TYPE_COMMAND_BUFFER,
+                    std::bit_cast<std::uint64_t>(raw_handle),
+                    debug_name);
+
                 return vulkan_slot_map.emplace(raw_handle, command_pool_handle, is_primary);
             });
 

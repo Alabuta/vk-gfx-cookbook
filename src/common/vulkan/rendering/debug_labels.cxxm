@@ -8,8 +8,20 @@ export module vkgc.vulkan_debug_labels;
 
 export namespace vkgc
 {
-    // No-ops when VKGC_DEBUG_VULKAN is 0.
-    void begin_debug_label(VkCommandBuffer command_buffer, char const* name, std::array<float, 4> const& color);
+    // Colors by the kind of work a label wraps. Okabe-Ito: stays distinct under color blindness.
+    namespace debug_label_color
+    {
+        std::array<float, 4> constexpr kPass{0.f, .45f, .7f, 1.f};
+        std::array<float, 4> constexpr kBarrier{.6f, .6f, .6f, 1.f};
+        std::array<float, 4> constexpr kSetup{.34f, .71f, .91f, 1.f};
+        std::array<float, 4> constexpr kDraw{0.f, .62f, .45f, 1.f};
+        std::array<float, 4> constexpr kTransfer{.94f, .89f, .26f, 1.f};
+        std::array<float, 4> constexpr kSubmit{.8f, .47f, .65f, 1.f};
+    }
 
+    void begin_debug_label(VkCommandBuffer command_buffer, char const* name, std::array<float, 4> const& color);
     void end_debug_label(VkCommandBuffer command_buffer);
+
+    void begin_queue_debug_label(VkQueue queue, char const* name, std::array<float, 4> const& color);
+    void end_queue_debug_label(VkQueue queue);
 }
