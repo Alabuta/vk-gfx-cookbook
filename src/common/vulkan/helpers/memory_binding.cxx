@@ -1,5 +1,6 @@
 module;
 
+#include <array>
 #include <cstring>
 #include <print>
 #include <functional>
@@ -16,6 +17,7 @@ import vkgc.vulkan_device;
 import vkgc.vulkan_context;
 import vkgc.vulkan_object_registry;
 import vkgc.scope_guard;
+import vkgc.vulkan_debug_labels;
 
 namespace vkgc
 {
@@ -295,6 +297,8 @@ namespace vkgc
 
         auto const record_buffer_copy = [&](VkCommandBuffer command_buffer)
         {
+            begin_debug_label(command_buffer, "Upload buffer", std::array{0.f, 0.f, 1.f, 1.f});
+
             VkBufferCopy2 const copy_region{
                 .sType{VK_STRUCTURE_TYPE_BUFFER_COPY_2},
                 .pNext{nullptr},
@@ -343,6 +347,8 @@ namespace vkgc
             };
 
             vkCmdPipelineBarrier2(command_buffer, &dependency_info);
+
+            end_debug_label(command_buffer);
         };
 
         return submit_once(vk_context, vk_object_registry, command_pool, record_buffer_copy);

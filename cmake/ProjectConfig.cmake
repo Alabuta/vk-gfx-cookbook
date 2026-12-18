@@ -114,6 +114,7 @@ function(vkgc_attach_common_sources TARGET_NAME)
 
             # vulkan/rendering
             ${COMMON_DIR}/vulkan/rendering/shader_stages.cxx
+            ${COMMON_DIR}/vulkan/rendering/debug_labels.cxx
 
             # geometry
             ${COMMON_DIR}/geometry/box.cxx
@@ -158,6 +159,7 @@ function(vkgc_attach_common_sources TARGET_NAME)
 
                     # vulkan/rendering
                     ${COMMON_DIR}/vulkan/rendering/shader_stages.cxxm
+                    ${COMMON_DIR}/vulkan/rendering/debug_labels.cxxm
 
                     # vulkan/synchronization
                     ${COMMON_DIR}/vulkan/synchronization/synchronization.cxxm

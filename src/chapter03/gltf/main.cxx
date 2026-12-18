@@ -46,6 +46,7 @@ import vkgc.vulkan_frame_ring;
 import vkgc.vulkan_helpers;
 import vkgc.vulkan_synchronization;
 import vkgc.vulkan_shader_stages;
+import vkgc.vulkan_debug_labels;
 import vkgc.vulkan_vertex_layout;
 
 namespace
@@ -579,6 +580,8 @@ static bool run_app(
 
             auto const record_texture_upload = [&](VkCommandBuffer command_buffer)
             {
+                vkgc::begin_debug_label(command_buffer, "Upload base color texture", std::array{0.f, 0.f, 1.f, 1.f});
+
                 {
                     // Fresh image, so nothing to wait on: no source stage or access, just the
                     // layout change the copy needs.
@@ -647,6 +650,8 @@ static bool run_app(
                     auto const dependency_info = vkgc::image_barrier_dependency_info(to_shader_read);
                     vkCmdPipelineBarrier2(command_buffer, &dependency_info);
                 }
+
+                vkgc::end_debug_label(command_buffer);
             };
 
             bool const texture_uploaded = vkgc::submit_once(
@@ -1298,6 +1303,7 @@ static bool run_app(
             .pDepthAttachment{&depth_attachment_info},
             .pStencilAttachment{nullptr}
         };
+        vkgc::begin_debug_label(command_buffer, "Main pass", std::array{0.f, 1.f, 0.f, 1.f});
         vkCmdBeginRendering(command_buffer, &rendering_info);
 
         VkViewport const viewport{
@@ -1312,6 +1318,8 @@ static bool run_app(
 
         VkRect2D const scissor{.offset{0, 0}, .extent{render_extent.width, render_extent.height}};
         vkCmdSetScissor(command_buffer, 0, 1, &scissor);
+
+        vkgc::begin_debug_label(command_buffer, "Mesh", std::array{1.f, 0.f, 0.f, 1.f});
 
         auto const pipeline_handle = vk_object_registry.resolve_handle(pipeline);
         if (!VKGC_ENSURE_VKHANDLE(pipeline_handle))
@@ -1369,7 +1377,10 @@ static bool run_app(
 
         vkCmdDrawIndexed(command_buffer, index_count, 1, 0, 0, 0);
 
+        vkgc::end_debug_label(command_buffer);
+
         vkCmdEndRendering(command_buffer);
+        vkgc::end_debug_label(command_buffer);
 
         {
             // Swapchain image transition for following presentation. No destination access: the

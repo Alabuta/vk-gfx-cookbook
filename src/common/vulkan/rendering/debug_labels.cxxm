@@ -1,0 +1,15 @@
+module;
+
+#include <array>
+
+#include <volk.h>
+
+export module vkgc.vulkan_debug_labels;
+
+export namespace vkgc
+{
+    // No-ops when VKGC_DEBUG_VULKAN is 0.
+    void begin_debug_label(VkCommandBuffer command_buffer, char const* name, std::array<float, 4> const& color);
+
+    void end_debug_label(VkCommandBuffer command_buffer);
+}
