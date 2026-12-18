@@ -1450,7 +1450,6 @@ static bool run_app(
 
         vkgc::end_debug_label(command_buffer);
 
-        // The wireframe lines' color.
         vkgc::begin_debug_label(command_buffer, "Draw wireframe overlay", vkgc::debug_label_color::kDraw);
 
         auto const wireframe_pipeline_handle = vk_object_registry.resolve_handle(wireframe_pipeline);
