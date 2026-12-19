@@ -1113,17 +1113,27 @@ static bool run_app(
         return false;
     }
 
-    auto wireframe_pipeline_create_info = solid_pipeline_create_info;
-    wireframe_pipeline_create_info.pStages = wireframe_shader_stages.data();
-    wireframe_pipeline_create_info.pRasterizationState = &wireframe_rasterization_state;
-
-    auto const wireframe_pipeline = vk_object_registry.create_graphics_pipeline(
-        wireframe_pipeline_create_info,
-        pipeline_cache,
-        "gltf wireframe pipeline");
-    if (!VKGC_ENSURE(wireframe_pipeline.is_valid()))
+    // Line rasterization needs fillModeNonSolid, which is only requested: without it the overlay is
+    // skipped and the pipeline handle stays invalid.
+    vkgc::vk_pipeline_handle wireframe_pipeline{};
+    if (vk_context.device().enabled_features().fillModeNonSolid == VK_TRUE)
     {
-        return false;
+        auto wireframe_pipeline_create_info = solid_pipeline_create_info;
+        wireframe_pipeline_create_info.pStages = wireframe_shader_stages.data();
+        wireframe_pipeline_create_info.pRasterizationState = &wireframe_rasterization_state;
+
+        wireframe_pipeline = vk_object_registry.create_graphics_pipeline(
+            wireframe_pipeline_create_info,
+            pipeline_cache,
+            "gltf wireframe pipeline");
+        if (!VKGC_ENSURE(wireframe_pipeline.is_valid()))
+        {
+            return false;
+        }
+    }
+    else
+    {
+        std::println(stderr, "[Vulkan] : Warning : fillModeNonSolid not supported, wireframe overlay disabled");
     }
 
     std::uint32_t frame_index{vkgc::kFramesInFlight}; // renderer state
@@ -1450,20 +1460,23 @@ static bool run_app(
 
         vkgc::end_debug_label(command_buffer);
 
-        vkgc::begin_debug_label(command_buffer, "Draw wireframe overlay", vkgc::debug_label_color::kDraw);
-
-        auto const wireframe_pipeline_handle = vk_object_registry.resolve_handle(wireframe_pipeline);
-        if (!VKGC_ENSURE_VKHANDLE(wireframe_pipeline_handle))
+        if (wireframe_pipeline.is_valid())
         {
-            return false;
+            vkgc::begin_debug_label(command_buffer, "Draw wireframe overlay", vkgc::debug_label_color::kDraw);
+
+            auto const wireframe_pipeline_handle = vk_object_registry.resolve_handle(wireframe_pipeline);
+            if (!VKGC_ENSURE_VKHANDLE(wireframe_pipeline_handle))
+            {
+                return false;
+            }
+
+            // Descriptor set, push constants and buffers stay bound: both pipelines share one layout.
+            vkCmdBindPipeline(command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS, wireframe_pipeline_handle);
+
+            vkCmdDrawIndexed(command_buffer, index_count, 1, 0, 0, 0);
+
+            vkgc::end_debug_label(command_buffer);
         }
-
-        // Descriptor set, push constants and buffers stay bound: both pipelines share one layout.
-        vkCmdBindPipeline(command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS, wireframe_pipeline_handle);
-
-        vkCmdDrawIndexed(command_buffer, index_count, 1, 0, 0, 0);
-
-        vkgc::end_debug_label(command_buffer);
 
         vkCmdEndRendering(command_buffer);
         vkgc::end_debug_label(command_buffer);

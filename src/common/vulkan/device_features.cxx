@@ -23,7 +23,6 @@ namespace
         &VkPhysicalDeviceFeatures::multiDrawIndirect,
         &VkPhysicalDeviceFeatures::drawIndirectFirstInstance,
         &VkPhysicalDeviceFeatures::depthClamp,
-        &VkPhysicalDeviceFeatures::fillModeNonSolid,
         &VkPhysicalDeviceFeatures::samplerAnisotropy,
         &VkPhysicalDeviceFeatures::shaderUniformBufferArrayDynamicIndexing,
         &VkPhysicalDeviceFeatures::shaderSampledImageArrayDynamicIndexing,
@@ -65,6 +64,10 @@ namespace
     std::array constexpr kRequiredVk14Features{
         &VkPhysicalDeviceVulkan14Features::pushDescriptor,
         &VkPhysicalDeviceVulkan14Features::maintenance5
+    };
+
+    std::array constexpr kRequestedVk10Features{
+        &VkPhysicalDeviceFeatures::fillModeNonSolid
     };
 
     std::array constexpr kRequestedShaderObjectFeatures{
@@ -163,6 +166,7 @@ namespace vkgc
     }
 
     vulkan_device_features_chain build_device_features_chain(
+        VkPhysicalDevice physical_device,
         std::span<char const* const> const supported_requested_extensions)
     {
         auto features_chain = make_features_chain();
@@ -176,6 +180,14 @@ namespace vkgc
                     features.*m = VK_TRUE;
                 }
             });
+
+        VkPhysicalDeviceFeatures supported_vk10_features{};
+        vkGetPhysicalDeviceFeatures(physical_device, &supported_vk10_features);
+
+        for (auto m : kRequestedVk10Features)
+        {
+            features_chain.get<0>().features.*m = supported_vk10_features.*m;
+        }
 
         // Requested features are raised only when their extension is being enabled on the device;
         // otherwise the struct stays in the chain with every feature left VK_FALSE.

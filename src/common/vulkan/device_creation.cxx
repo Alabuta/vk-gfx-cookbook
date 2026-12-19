@@ -473,7 +473,8 @@ namespace vkgc
         auto const queue_create_infos = build_queue_create_infos(queue_families);
         assert(!queue_create_infos.empty());
 
-        auto const device_features_chain = build_device_features_chain(supported_requested_extensions);
+        auto const device_features_chain = build_device_features_chain(
+            physical_device, supported_requested_extensions);
 
         VkDeviceCreateInfo const create_info{
             .sType{VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO},
@@ -517,6 +518,12 @@ namespace vkgc
         VmaAllocator vma_allocator;
         vmaCreateAllocator(&allocator_create_info, &vma_allocator);
 
-        return vulkan_device{physical_device, device_handle, queue_families, vma_allocator};
+        return vulkan_device{
+            physical_device,
+            device_handle,
+            device_features_chain.get<0>().features,
+            queue_families,
+            vma_allocator
+        };
     }
 }

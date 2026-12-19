@@ -37,6 +37,7 @@ export namespace vkgc
         vulkan_device(
             VkPhysicalDevice physical_device,
             VkDevice handle,
+            VkPhysicalDeviceFeatures enabled_features,
             vulkan_queue_families queue_families,
             VmaAllocator vma_allocator) noexcept;
 
@@ -55,6 +56,9 @@ export namespace vkgc
 
         [[nodiscard]] VkPhysicalDeviceProperties const& properties() const noexcept;
         [[nodiscard]] VkPhysicalDeviceMemoryProperties const& memory_properties() const noexcept;
+
+        // Every required feature, plus the requested ones the device supports.
+        [[nodiscard]] VkPhysicalDeviceFeatures const& enabled_features() const noexcept;
 
         // True when a device-local, host-visible heap larger than the standard 256 MiB BAR window
         // is present, i.e. the driver exposes ReBAR / Smart Access Memory.
@@ -89,6 +93,7 @@ export namespace vkgc
 
         VkPhysicalDeviceProperties2 device_properties_{};
         VkPhysicalDeviceMemoryProperties2 memory_properties_{};
+        VkPhysicalDeviceFeatures enabled_features_{};
 
         VkQueue main_queue_{VK_NULL_HANDLE};
         VkQueue dedicated_compute_queue_{VK_NULL_HANDLE};

@@ -16,12 +16,14 @@ namespace vkgc
     vulkan_device::vulkan_device(
         VkPhysicalDevice physical_device,
         VkDevice handle,
+        VkPhysicalDeviceFeatures enabled_features,
         vulkan_queue_families queue_families,
         VmaAllocator vma_allocator) noexcept
         : physical_device_{physical_device},
           handle_{handle},
           queue_families_{queue_families},
-          vma_allocator_{vma_allocator}
+          vma_allocator_{vma_allocator},
+          enabled_features_{std::move(enabled_features)}
     {
         VkPhysicalDeviceDriverProperties driver_properties{
             .sType{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DRIVER_PROPERTIES},
@@ -180,6 +182,11 @@ namespace vkgc
     VkPhysicalDeviceMemoryProperties const& vulkan_device::memory_properties() const noexcept
     {
         return memory_properties_.memoryProperties;
+    }
+
+    VkPhysicalDeviceFeatures const& vulkan_device::enabled_features() const noexcept
+    {
+        return enabled_features_;
     }
 
     bool vulkan_device::has_rebar() const noexcept

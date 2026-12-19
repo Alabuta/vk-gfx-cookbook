@@ -219,7 +219,9 @@ static bool run_app(std::uint32_t width, std::uint32_t height)
         VkBool32 enable_wireframe{VK_FALSE};
     };
 
-    specialization_data constexpr spec_data{};
+    specialization_data spec_data{};
+    // Lines need fillModeNonSolid, which is only requested: fall back to fill without it.
+    spec_data.enable_wireframe &= vk_context.device().enabled_features().fillModeNonSolid;
 
     std::array constexpr specialization_map_entry{
         VkSpecializationMapEntry{
@@ -512,7 +514,7 @@ static bool run_app(std::uint32_t width, std::uint32_t height)
         .blendConstants{}
     };
 
-    VkPipelineRasterizationStateCreateInfo constexpr rasterization_state{
+    VkPipelineRasterizationStateCreateInfo const rasterization_state{
         .sType{VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO},
         .pNext{nullptr},
         .flags{0},
