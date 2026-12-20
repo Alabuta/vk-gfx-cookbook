@@ -3,9 +3,13 @@ module;
 #include <algorithm>
 #include <array>
 #include <cstddef>
+#include <cstdint>
 #include <cstring>
 #include <print>
 #include <span>
+#include <tuple>
+#include <type_traits>
+#include <variant>
 
 #include <volk.h>
 
@@ -15,60 +19,17 @@ import vkgc.vulkan_helpers;
 
 namespace
 {
-    std::array constexpr kRequiredVk10Features{
-        &VkPhysicalDeviceFeatures::imageCubeArray,
-        // &VkPhysicalDeviceFeatures::geometryShader,
-        &VkPhysicalDeviceFeatures::tessellationShader,
-        &VkPhysicalDeviceFeatures::sampleRateShading,
-        &VkPhysicalDeviceFeatures::multiDrawIndirect,
-        &VkPhysicalDeviceFeatures::drawIndirectFirstInstance,
-        &VkPhysicalDeviceFeatures::depthClamp,
-        &VkPhysicalDeviceFeatures::samplerAnisotropy,
-        &VkPhysicalDeviceFeatures::shaderUniformBufferArrayDynamicIndexing,
-        &VkPhysicalDeviceFeatures::shaderSampledImageArrayDynamicIndexing,
-        &VkPhysicalDeviceFeatures::shaderStorageBufferArrayDynamicIndexing,
-        &VkPhysicalDeviceFeatures::shaderStorageImageArrayDynamicIndexing,
-        &VkPhysicalDeviceFeatures::shaderInt16,
-        // &VkPhysicalDeviceFeatures::sparseBinding
-    };
-
-    // None required today
-    std::array constexpr kRequiredVk11Features{
-        &VkPhysicalDeviceVulkan11Features::storageBuffer16BitAccess,
-        &VkPhysicalDeviceVulkan11Features::samplerYcbcrConversion,
-        &VkPhysicalDeviceVulkan11Features::shaderDrawParameters
-    };
-
-    std::array constexpr kRequiredVk12Features{
-        &VkPhysicalDeviceVulkan12Features::drawIndirectCount,
-        &VkPhysicalDeviceVulkan12Features::descriptorIndexing,
-        &VkPhysicalDeviceVulkan12Features::shaderSampledImageArrayNonUniformIndexing,
-        &VkPhysicalDeviceVulkan12Features::descriptorBindingSampledImageUpdateAfterBind,
-        &VkPhysicalDeviceVulkan12Features::descriptorBindingStorageImageUpdateAfterBind,
-        &VkPhysicalDeviceVulkan12Features::descriptorBindingUpdateUnusedWhilePending,
-        &VkPhysicalDeviceVulkan12Features::descriptorBindingPartiallyBound,
-        &VkPhysicalDeviceVulkan12Features::descriptorBindingVariableDescriptorCount,
-        &VkPhysicalDeviceVulkan12Features::runtimeDescriptorArray,
-        &VkPhysicalDeviceVulkan12Features::scalarBlockLayout,
+    // Common code relies on these; lessons require or request the rest through vulkan_device_info.
+    auto constexpr kCommonRequiredFeatures = std::to_array<vkgc::vulkan_device_feature>({
         &VkPhysicalDeviceVulkan12Features::timelineSemaphore,
-        &VkPhysicalDeviceVulkan12Features::bufferDeviceAddress
-    };
+        &VkPhysicalDeviceVulkan12Features::bufferDeviceAddress,
 
-    std::array constexpr kRequiredVk13Features{
-        &VkPhysicalDeviceVulkan13Features::subgroupSizeControl,
         &VkPhysicalDeviceVulkan13Features::synchronization2,
         &VkPhysicalDeviceVulkan13Features::dynamicRendering,
-        &VkPhysicalDeviceVulkan13Features::maintenance4
-    };
+        &VkPhysicalDeviceVulkan13Features::maintenance4,
 
-    std::array constexpr kRequiredVk14Features{
-        &VkPhysicalDeviceVulkan14Features::pushDescriptor,
         &VkPhysicalDeviceVulkan14Features::maintenance5
-    };
-
-    std::array constexpr kRequestedVk10Features{
-        &VkPhysicalDeviceFeatures::fillModeNonSolid
-    };
+    });
 
     std::array constexpr kRequestedShaderObjectFeatures{
         &VkPhysicalDeviceShaderObjectFeaturesEXT::shaderObject
@@ -79,8 +40,8 @@ namespace
     {
         static_assert(
             VK_HEADER_VERSION_COMPLETE < VK_MAKE_API_VERSION(0, 1, 5, 0),
-            "Vulkan 1.5 headers available - extend make_features_chain and visit_required_feature_sets, "
-            "and re-index visit_requested_feature_sets");
+            "Vulkan 1.5 headers available - extend the chain, vulkan_device_core_features and "
+            "vulkan_device_feature, and re-index visit_requested_feature_sets");
 
 #if defined(__GNUC__) || defined(__GNUG__)
 #pragma GCC diagnostic push
@@ -101,16 +62,48 @@ namespace
         return vkgc::vulkan_device_features_chain{features_chain};
     }
 
-    template <class C, class V>
-    void visit_required_feature_sets(C& features_chain, V&& visit)
+    // The chain's flag for `feature`; VkPhysicalDeviceFeatures sits inside VkPhysicalDeviceFeatures2.
+    void set_feature_flag(
+        vkgc::vulkan_device_features_chain& features_chain,
+        vkgc::vulkan_device_feature const feature,
+        VkBool32 const value)
     {
-        static_assert(C::Size >= 5, "Chain shape changed - update visit_required_feature_sets");
+        std::visit(
+            [&features_chain, value]<class S>(VkBool32 S::* const member)
+            {
+                if constexpr (std::is_same_v<S, VkPhysicalDeviceFeatures>)
+                {
+                    features_chain.get<VkPhysicalDeviceFeatures2>().features.*member = value;
+                }
+                else
+                {
+                    features_chain.get<S>().*member = value;
+                }
+            },
+            feature);
+    }
 
-        visit(features_chain.template get<0>().features, kRequiredVk10Features, "VkPhysicalDeviceFeatures");
-        visit(features_chain.template get<1>(), kRequiredVk11Features, "VkPhysicalDeviceVulkan11Features");
-        visit(features_chain.template get<2>(), kRequiredVk12Features, "VkPhysicalDeviceVulkan12Features");
-        visit(features_chain.template get<3>(), kRequiredVk13Features, "VkPhysicalDeviceVulkan13Features");
-        visit(features_chain.template get<4>(), kRequiredVk14Features, "VkPhysicalDeviceVulkan14Features");
+    [[nodiscard]]
+    char const* feature_set_name(vkgc::vulkan_device_feature const feature) noexcept
+    {
+        std::array constexpr kNames{
+            "VkPhysicalDeviceFeatures",
+            "VkPhysicalDeviceVulkan11Features",
+            "VkPhysicalDeviceVulkan12Features",
+            "VkPhysicalDeviceVulkan13Features",
+            "VkPhysicalDeviceVulkan14Features"
+        };
+        static_assert(kNames.size() == std::variant_size_v<vkgc::vulkan_device_feature>);
+
+        return kNames[feature.index()];
+    }
+
+    [[nodiscard]]
+    vkgc::vulkan_device_core_features query_supported_features(VkPhysicalDevice physical_device)
+    {
+        auto features_chain = make_features_chain();
+        vkGetPhysicalDeviceFeatures2(physical_device, features_chain.as_pointer());
+        return vkgc::core_features(features_chain);
     }
 
     // One visit per requested extension: its feature struct, the features we need from it, and the
@@ -129,68 +122,101 @@ namespace
 
 namespace vkgc
 {
+    vulkan_device_core_features core_features(vulkan_device_features_chain const& features_chain) noexcept
+    {
+        vulkan_device_core_features features{
+            features_chain.get<0>().features,
+            features_chain.get<1>(),
+            features_chain.get<2>(),
+            features_chain.get<3>(),
+            features_chain.get<4>()
+        };
+
+        // The links would point into `features_chain`.
+        std::apply([](auto&, auto&... extended) { ((extended.pNext = nullptr), ...); }, features);
+
+        return features;
+    }
+
+    bool has_device_feature(vulkan_device_core_features const& features, vulkan_device_feature const feature) noexcept
+    {
+        return std::visit(
+            [&features]<class S>(VkBool32 S::* const member) { return std::get<S>(features).*member == VK_TRUE; },
+            feature);
+    }
+
     bool check_device_features_support(
         VkPhysicalDevice physical_device,
-        VkPhysicalDeviceProperties2 const& device_properties)
+        VkPhysicalDeviceProperties2 const& device_properties,
+        std::span<vulkan_device_feature const> const required_features)
     {
-        auto features_chain = make_features_chain();
-        vkGetPhysicalDeviceFeatures2(physical_device, features_chain.as_pointer());
+        auto const supported_features = query_supported_features(physical_device);
 
         bool all_supported{true};
 
-        visit_required_feature_sets(
-            features_chain,
-            [&](auto const& features, auto const& required, char const* set_name)
+        auto const check = [&](std::span<vulkan_device_feature const> const features)
+        {
+            for (auto const feature : features)
             {
-                if (!all_supported)
-                {
-                    return;
-                }
-
-                bool const ok = std::ranges::all_of(
-                    required,
-                    [&features](auto m) { return features.*m == VK_TRUE; });
-
-                if (!ok)
+                if (all_supported && !has_device_feature(supported_features, feature))
                 {
                     std::println(
                         stderr,
-                        "[Vulkan] : Warning : required feature set '{}' not supported by selected physical device '{}'",
-                        set_name,
+                        "[Vulkan] : Warning : required feature from '{}' not supported by physical device '{}'",
+                        feature_set_name(feature),
                         device_properties.properties.deviceName);
                     all_supported = false;
                 }
-            });
+            }
+        };
+
+        check(kCommonRequiredFeatures);
+        check(required_features);
 
         return all_supported;
     }
 
+    std::uint32_t count_supported_device_features(
+        VkPhysicalDevice physical_device,
+        std::span<vulkan_device_feature const> const features)
+    {
+        auto const supported_features = query_supported_features(physical_device);
+
+        return static_cast<std::uint32_t>(std::ranges::count_if(
+            features,
+            [&](vulkan_device_feature const feature) { return has_device_feature(supported_features, feature); }));
+    }
+
     vulkan_device_features_chain build_device_features_chain(
         VkPhysicalDevice physical_device,
+        std::span<vulkan_device_feature const> const required_features,
+        std::span<vulkan_device_feature const> const requested_features,
         std::span<char const* const> const supported_requested_extensions)
     {
         auto features_chain = make_features_chain();
 
-        visit_required_feature_sets(
-            features_chain,
-            [](auto& features, auto const& required, char const*)
-            {
-                for (auto m : required)
-                {
-                    features.*m = VK_TRUE;
-                }
-            });
-
-        VkPhysicalDeviceFeatures supported_vk10_features{};
-        vkGetPhysicalDeviceFeatures(physical_device, &supported_vk10_features);
-
-        for (auto m : kRequestedVk10Features)
+        for (auto const feature : kCommonRequiredFeatures)
         {
-            features_chain.get<0>().features.*m = supported_vk10_features.*m;
+            set_feature_flag(features_chain, feature, VK_TRUE);
         }
 
-        // Requested features are raised only when their extension is being enabled on the device;
-        // otherwise the struct stays in the chain with every feature left VK_FALSE.
+        for (auto const feature : required_features)
+        {
+            set_feature_flag(features_chain, feature, VK_TRUE);
+        }
+
+        auto const supported_features = query_supported_features(physical_device);
+
+        for (auto const feature : requested_features)
+        {
+            if (has_device_feature(supported_features, feature))
+            {
+                set_feature_flag(features_chain, feature, VK_TRUE);
+            }
+        }
+
+        // Requested extension features are raised only when their extension is being enabled on the
+        // device; otherwise the struct stays in the chain with every feature left VK_FALSE.
         visit_requested_feature_sets(
             features_chain,
             [&](auto& features, auto const& requested, char const* ext_name)

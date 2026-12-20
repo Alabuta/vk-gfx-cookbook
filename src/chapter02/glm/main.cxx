@@ -41,7 +41,13 @@ import vkgc.vulkan_vertex_layout;
 
 static bool run_app(std::uint32_t width, std::uint32_t height)
 {
-    vkgc::vulkan_context vk_context{{.enable_validation{true}}, {}};
+    vkgc::vulkan_context vk_context{
+        {.enable_validation{true}},
+        {
+            .required_features{&VkPhysicalDeviceFeatures::depthClamp},
+            .requested_features{&VkPhysicalDeviceFeatures::fillModeNonSolid}
+        }
+    };
     VKGC_VERIFY(vk_context.is_valid());
 
     vkgc::window window{"Chapter 02 — GLM", width, height};
@@ -216,12 +222,15 @@ static bool run_app(std::uint32_t width, std::uint32_t height)
 
     struct specialization_data
     {
-        VkBool32 enable_wireframe{VK_FALSE};
+        VkBool32 enable_wireframe{VK_TRUE};
     };
 
     specialization_data spec_data{};
     // Lines need fillModeNonSolid, which is only requested: fall back to fill without it.
-    spec_data.enable_wireframe &= vk_context.device().enabled_features().fillModeNonSolid;
+    if (!vk_context.device().is_feature_enabled(&VkPhysicalDeviceFeatures::fillModeNonSolid))
+    {
+        spec_data.enable_wireframe = VK_FALSE;
+    }
 
     std::array constexpr specialization_map_entry{
         VkSpecializationMapEntry{

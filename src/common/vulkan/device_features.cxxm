@@ -1,6 +1,10 @@
 module;
 
+#include <cstdint>
 #include <span>
+#include <tuple>
+#include <variant>
+
 #include <volk.h>
 
 export module vkgc.vulkan_device_features;
@@ -20,17 +24,48 @@ export namespace vkgc
         VkPhysicalDeviceVulkan14Features,
         VkPhysicalDeviceShaderObjectFeaturesEXT>;
 
+    // The chain's core structs, unlinked: what a device keeps to answer feature queries.
+    using vulkan_device_core_features = std::tuple<
+        VkPhysicalDeviceFeatures,
+        VkPhysicalDeviceVulkan11Features,
+        VkPhysicalDeviceVulkan12Features,
+        VkPhysicalDeviceVulkan13Features,
+        VkPhysicalDeviceVulkan14Features>;
+
+    // One core feature, e.g. &VkPhysicalDeviceVulkan12Features::runtimeDescriptorArray.
+    using vulkan_device_feature = std::variant<
+        VkBool32 VkPhysicalDeviceFeatures::*,
+        VkBool32 VkPhysicalDeviceVulkan11Features::*,
+        VkBool32 VkPhysicalDeviceVulkan12Features::*,
+        VkBool32 VkPhysicalDeviceVulkan13Features::*,
+        VkBool32 VkPhysicalDeviceVulkan14Features::*>;
+
+    [[nodiscard]]
+    vulkan_device_core_features core_features(vulkan_device_features_chain const& features_chain) noexcept;
+
+    [[nodiscard]]
+    bool has_device_feature(vulkan_device_core_features const& features, vulkan_device_feature feature) noexcept;
+
+    // Checks the features common code relies on plus `required_features`.
     [[nodiscard]]
     bool check_device_features_support(
         VkPhysicalDevice physical_device,
-        VkPhysicalDeviceProperties2 const& device_properties);
+        VkPhysicalDeviceProperties2 const& device_properties,
+        std::span<vulkan_device_feature const> required_features);
 
-    // Required features are always enabled, requested core features where `physical_device`
-    // supports them. Requested extension features are enabled only for the extensions in
-    // `supported_requested_extensions`, which must be exactly the requested extensions that end
-    // up in ppEnabledExtensionNames.
+    [[nodiscard]]
+    std::uint32_t count_supported_device_features(
+        VkPhysicalDevice physical_device,
+        std::span<vulkan_device_feature const> features);
+
+    // Enables the features common code relies on, `required_features`, and those of
+    // `requested_features` that `physical_device` supports. Requested extension features are
+    // enabled only for the extensions in `supported_requested_extensions`, which must be exactly
+    // the requested extensions that end up in ppEnabledExtensionNames.
     [[nodiscard]]
     vulkan_device_features_chain build_device_features_chain(
         VkPhysicalDevice physical_device,
+        std::span<vulkan_device_feature const> required_features,
+        std::span<vulkan_device_feature const> requested_features,
         std::span<char const* const> supported_requested_extensions);
 }

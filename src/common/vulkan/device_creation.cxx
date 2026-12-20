@@ -239,7 +239,8 @@ namespace
         VkPhysicalDevice physical_device,
         VkPhysicalDeviceProperties const& properties,
         vkgc::vulkan_queue_families const& queue_families,
-        std::vector<char const*> device_extensions
+        std::vector<char const*> device_extensions,
+        std::span<vkgc::vulkan_device_feature const> const requested_features
     ) noexcept
     {
         auto constexpr invalid_family_index = std::numeric_limits<std::uint32_t>::max();
@@ -250,6 +251,8 @@ namespace
         {
             score += 500;
         }
+
+        score += 100 * vkgc::count_supported_device_features(physical_device, requested_features);
 
         switch (properties.deviceType)
         {
@@ -327,6 +330,8 @@ namespace
         VkInstance instance,
         std::span<char const* const> const required_extensions,
         std::span<char const* const> const requested_extensions,
+        std::span<vkgc::vulkan_device_feature const> const required_features,
+        std::span<vkgc::vulkan_device_feature const> const requested_features,
         bool const presentation_required) noexcept
     {
         auto constexpr invalid_family_index = std::numeric_limits<std::uint32_t>::max();
@@ -374,7 +379,7 @@ namespace
                 continue;
             }
 
-            if (!vkgc::check_device_features_support(physical_device, device_properties))
+            if (!vkgc::check_device_features_support(physical_device, device_properties, required_features))
             {
                 continue;
             }
@@ -389,7 +394,8 @@ namespace
                     physical_device,
                     device_properties.properties,
                     queue_families,
-                    requested_extensions_to_check);
+                    requested_extensions_to_check,
+                    requested_features);
                 best_device == VK_NULL_HANDLE || score > best_score)
             {
                 best_device = physical_device;
@@ -457,6 +463,8 @@ namespace vkgc
             handle_,
             required_extensions,
             requested_extensions,
+            info.required_features,
+            info.requested_features,
             info.presentation_required);
         if (!VKGC_ENSUREF_VKHANDLE(physical_device, "failed to pick physical device"))
         {
@@ -474,7 +482,10 @@ namespace vkgc
         assert(!queue_create_infos.empty());
 
         auto const device_features_chain = build_device_features_chain(
-            physical_device, supported_requested_extensions);
+            physical_device,
+            info.required_features,
+            info.requested_features,
+            supported_requested_extensions);
 
         VkDeviceCreateInfo const create_info{
             .sType{VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO},
@@ -521,7 +532,7 @@ namespace vkgc
         return vulkan_device{
             physical_device,
             device_handle,
-            device_features_chain.get<0>().features,
+            core_features(device_features_chain),
             queue_families,
             vma_allocator
         };

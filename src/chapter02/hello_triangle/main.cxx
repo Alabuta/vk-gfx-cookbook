@@ -37,7 +37,10 @@ import vkgc.vulkan_helpers;
 
 static bool run_app(std::uint32_t width, std::uint32_t height)
 {
-    vkgc::vulkan_context vk_context{{.enable_validation{true}}, {}};
+    vkgc::vulkan_context vk_context{
+        {.enable_validation{true}},
+        {.required_features{&VkPhysicalDeviceFeatures::depthClamp}}
+    };
     VKGC_VERIFY(vk_context.is_valid());
 
     vkgc::window window{"Hello triangle", width, height};

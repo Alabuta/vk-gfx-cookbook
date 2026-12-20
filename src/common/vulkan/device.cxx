@@ -16,7 +16,7 @@ namespace vkgc
     vulkan_device::vulkan_device(
         VkPhysicalDevice physical_device,
         VkDevice handle,
-        VkPhysicalDeviceFeatures enabled_features,
+        vulkan_device_core_features enabled_features,
         vulkan_queue_families queue_families,
         VmaAllocator vma_allocator) noexcept
         : physical_device_{physical_device},
@@ -184,9 +184,9 @@ namespace vkgc
         return memory_properties_.memoryProperties;
     }
 
-    VkPhysicalDeviceFeatures const& vulkan_device::enabled_features() const noexcept
+    bool vulkan_device::is_feature_enabled(vulkan_device_feature const feature) const noexcept
     {
-        return enabled_features_;
+        return has_device_feature(enabled_features_, feature);
     }
 
     bool vulkan_device::has_rebar() const noexcept

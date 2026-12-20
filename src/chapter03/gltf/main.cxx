@@ -1116,7 +1116,7 @@ static bool run_app(
     // Line rasterization needs fillModeNonSolid, which is only requested: without it the overlay is
     // skipped and the pipeline handle stays invalid.
     vkgc::vk_pipeline_handle wireframe_pipeline{};
-    if (vk_context.device().enabled_features().fillModeNonSolid == VK_TRUE)
+    if (vk_context.device().is_feature_enabled(&VkPhysicalDeviceFeatures::fillModeNonSolid))
     {
         auto wireframe_pipeline_create_info = solid_pipeline_create_info;
         wireframe_pipeline_create_info.pStages = wireframe_shader_stages.data();
@@ -1627,7 +1627,22 @@ int main()
     {
         auto const [width, height] = std::pair<std::uint32_t, std::uint32_t>{1280, 800};
 
-        vkgc::vulkan_context vk_context{{.enable_validation{true}}, {}};
+        vkgc::vulkan_context vk_context{
+            {.enable_validation{true}},
+            {
+                .required_features{
+                    &VkPhysicalDeviceFeatures::depthClamp,
+                    // Bindless texture and sampler arrays.
+                    &VkPhysicalDeviceVulkan12Features::runtimeDescriptorArray,
+                    &VkPhysicalDeviceVulkan12Features::shaderSampledImageArrayNonUniformIndexing,
+                    &VkPhysicalDeviceVulkan12Features::descriptorBindingSampledImageUpdateAfterBind,
+                    &VkPhysicalDeviceVulkan12Features::descriptorBindingUpdateUnusedWhilePending,
+                    &VkPhysicalDeviceVulkan12Features::descriptorBindingPartiallyBound,
+                    &VkPhysicalDeviceVulkan12Features::descriptorBindingVariableDescriptorCount
+                },
+                .requested_features{&VkPhysicalDeviceFeatures::fillModeNonSolid}
+            }
+        };
         VKGC_VERIFY(vk_context.is_valid());
 
         vkgc::vulkan_object_registry vk_object_registry{vk_context.device()};

@@ -10,11 +10,20 @@ module;
 
 export module vkgc.vulkan_device;
 
+export import vkgc.vulkan_device_features;
+
 export namespace vkgc
 {
     struct vulkan_device_info
     {
         std::vector<std::string> extensions{};
+
+        // On top of those common code relies on; devices lacking any of them are skipped.
+        std::vector<vulkan_device_feature> required_features{};
+
+        // Enabled where supported and favored in device selection; check
+        // vulkan_device::is_feature_enabled() before use.
+        std::vector<vulkan_device_feature> requested_features{};
 
         // Require a queue family capable of presenting to the platform's window
         // system. When false the device is windowless (e.g. compute-only).
@@ -37,7 +46,7 @@ export namespace vkgc
         vulkan_device(
             VkPhysicalDevice physical_device,
             VkDevice handle,
-            VkPhysicalDeviceFeatures enabled_features,
+            vulkan_device_core_features enabled_features,
             vulkan_queue_families queue_families,
             VmaAllocator vma_allocator) noexcept;
 
@@ -57,8 +66,8 @@ export namespace vkgc
         [[nodiscard]] VkPhysicalDeviceProperties const& properties() const noexcept;
         [[nodiscard]] VkPhysicalDeviceMemoryProperties const& memory_properties() const noexcept;
 
-        // Every required feature, plus the requested ones the device supports.
-        [[nodiscard]] VkPhysicalDeviceFeatures const& enabled_features() const noexcept;
+        // True for every required feature and for the requested ones the device supports.
+        [[nodiscard]] bool is_feature_enabled(vulkan_device_feature feature) const noexcept;
 
         // True when a device-local, host-visible heap larger than the standard 256 MiB BAR window
         // is present, i.e. the driver exposes ReBAR / Smart Access Memory.
@@ -93,7 +102,8 @@ export namespace vkgc
 
         VkPhysicalDeviceProperties2 device_properties_{};
         VkPhysicalDeviceMemoryProperties2 memory_properties_{};
-        VkPhysicalDeviceFeatures enabled_features_{};
+
+        vulkan_device_core_features enabled_features_{};
 
         VkQueue main_queue_{VK_NULL_HANDLE};
         VkQueue dedicated_compute_queue_{VK_NULL_HANDLE};

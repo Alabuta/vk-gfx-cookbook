@@ -65,6 +65,14 @@ export namespace vkgc
             return std::get<I>(self.structs_);
         }
 
+        template <typename T, typename S>
+        [[nodiscard]]
+        auto get(this S&& self) noexcept
+            -> std::conditional_t<std::is_const_v<std::remove_reference_t<S>>, T const&, T&>
+        {
+            return std::get<T>(self.structs_);
+        }
+
     private:
 
         Tuple structs_;
